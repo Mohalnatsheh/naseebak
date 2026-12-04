@@ -16,7 +16,7 @@ function matches(row: Row, where: Where = {}): boolean {
     const value = row[k] ?? null;
     if (v && typeof v === "object" && !(v instanceof Date)) {
       const op = v as Record<string, unknown>;
-      if ("in" in op && !(op.in as unknown[]).includes(row[k])) return false;
+      if ("in" in op && !(op.in as unknown[]).includes(value)) return false;
       if ("not" in op && value === op.not) return false;
       if ("lt" in op && !(row[k] != null && cmp(row[k], op.lt) < 0)) return false;
       if ("lte" in op && !(row[k] != null && cmp(row[k], op.lte) <= 0)) return false;

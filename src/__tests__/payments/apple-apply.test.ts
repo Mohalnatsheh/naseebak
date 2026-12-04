@@ -25,6 +25,21 @@ vi.mock("@/lib/db", async () => {
   };
   return { db: fake.current.db };
 });
+// The real keyed grant, which a test can make fail once (after the payment is committed)
+const grantFail = vi.hoisted(() => ({ once: false }));
+vi.mock("@/lib/pro/grants", async (orig) => {
+  const real = await orig<typeof import("@/lib/pro/grants")>();
+  return {
+    ...real,
+    grantProCredits: async (...a: Parameters<typeof real.grantProCredits>) => {
+      if (grantFail.once) {
+        grantFail.once = false;
+        throw new Error("db connection lost");
+      }
+      return real.grantProCredits(...a);
+    },
+  };
+});
 const notifyMock = vi.hoisted(() => ({ notify: vi.fn(async () => {}) }));
 const alertMock = vi.hoisted(() => ({ sendAdminAlert: vi.fn(async () => {}) }));
 vi.mock("@/lib/notify", () => notifyMock);
@@ -74,6 +89,7 @@ const monthly = (over: Partial<AppleTx> = {}) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  grantFail.once = false;
   // Refusals are logged on purpose
   vi.spyOn(console, "warn").mockImplementation(() => {});
   const st = s();
@@ -209,9 +225,23 @@ describe("applyAppleTransaction: refusals", () => {
     expect(await applyAppleTransaction(tx({ transactionId: "1002" }), { userId: "u1" })).toMatchObject({ reason: "NOT_SOLD" });
   });
 
-  it("nobody to credit: NO_MEMBER, recorded without a member", async () => {
-    expect(await applyAppleTransaction(tx({ appAccountToken: "nobody" }))).toEqual({ status: "not_applied", reason: "NO_MEMBER" });
-    expect(s().payments[0]).toMatchObject({ userId: null, failureReason: "APPLE_NOT_APPLIED:NO_MEMBER" });
+  it("nobody to credit: NO_MEMBER with an alert but no row, so the member's own post still applies it", async () => {
+    const t = tx({ appAccountToken: null });
+    expect(await applyAppleTransaction(t)).toEqual({ status: "not_applied", reason: "NO_MEMBER" });
+    expect(s().payments).toHaveLength(0);
+    expect(alertMock.sendAdminAlert).toHaveBeenCalledTimes(1);
+    expect(await applyAppleTransaction(t, { userId: "u1" })).toEqual({ status: "applied" });
+    expect(user().matchCredits).toBe(25);
+  });
+
+  it("a revoked transaction: REVOKED, recorded once, nothing granted", async () => {
+    const t = monthly({ revocationDate: new Date(T0.getTime() + DAY) });
+    expect(await applyAppleTransaction(t, { userId: "u1" })).toEqual({ status: "not_applied", reason: "REVOKED" });
+    expect(s().payments).toEqual([expect.objectContaining({ status: "FAILED", failureReason: "APPLE_NOT_APPLIED:REVOKED", appleTransactionId: "1000" })]);
+    expect(s().subs).toHaveLength(0);
+    expect(user().matchCredits).toBe(0);
+    expect(await applyAppleTransaction(t, { userId: "u1" })).toEqual({ status: "not_applied", reason: "REVOKED" });
+    expect(alertMock.sendAdminAlert).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -283,6 +313,27 @@ describe("applyAppleTransaction: Pro", () => {
     country.settings = { ...country.settings, purchasesEnabled: false, proPlans: null };
     const r = await applyAppleTransaction(monthly({ transactionId: "1001", expiresDate: new Date(T0.getTime() + 60 * DAY) }), { userId: "u1" });
     expect(r).toEqual({ status: "applied" });
+    expect(user().matchCredits).toBe(10);
+  });
+
+  it("a grant that failed after the payment was recorded is made on the repeat post, once", async () => {
+    grantFail.once = true;
+    await expect(applyAppleTransaction(monthly(), { userId: "u1" })).rejects.toThrow("db connection lost");
+    expect(s().payments).toHaveLength(1);
+    expect(user().matchCredits).toBe(0);
+    expect(await applyAppleTransaction(monthly(), { userId: "u1" })).toEqual({ status: "already" });
+    expect(s().grants).toEqual([expect.objectContaining({ key: "apple:1000", credits: 5 })]);
+    expect(user().matchCredits).toBe(5);
+    expect(await applyAppleTransaction(monthly(), { userId: "u1" })).toEqual({ status: "already" });
+    expect(user().matchCredits).toBe(5);
+  });
+
+  it("a yearly grant retried on the repeat still starts the paid year", async () => {
+    grantFail.once = true;
+    const yearly = tx({ productId: "com.naseebak.pro.yearly", expiresDate: new Date(T0.getTime() + 365 * DAY), price: 39.99 });
+    await expect(applyAppleTransaction(yearly, { userId: "u1" })).rejects.toThrow();
+    expect(await applyAppleTransaction(yearly)).toEqual({ status: "already" });
+    expect(s().subs[0]).toMatchObject({ grantsMade: 1, nextCreditGrantAt: new Date("2027-01-04T10:00:00Z") });
     expect(user().matchCredits).toBe(10);
   });
 

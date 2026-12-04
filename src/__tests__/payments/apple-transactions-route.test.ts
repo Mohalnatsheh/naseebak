@@ -26,7 +26,7 @@ beforeEach(() => {
   // Refusals are logged on purpose
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.stubEnv("APPLE_IAP_PHONES", PHONE);
-  db.user.findUnique.mockResolvedValue({ phone: PHONE, country: "JO" });
+  db.user.findUnique.mockResolvedValue({ phone: PHONE });
   verify.verifyAppleTransaction.mockResolvedValue(TX);
   apply.applyAppleTransaction.mockResolvedValue({ status: "applied" });
 });
@@ -54,7 +54,7 @@ describe("POST /api/payments/apple/transactions", () => {
       expect(res.status).toBe(403);
       expect((await res.json()).code).toBe("APPLE_IAP_DISABLED");
     }
-    db.user.findUnique.mockResolvedValue({ phone: "962790000099", country: "JO" });
+    db.user.findUnique.mockResolvedValue({ phone: "962790000099" });
     expect((await POST(post({ jws: "signed" }))).status).toBe(403);
     expect(verify.verifyAppleTransaction).not.toHaveBeenCalled();
   });

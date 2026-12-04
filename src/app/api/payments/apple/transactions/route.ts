@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if ("error" in result) return result.error;
   const userId = result.session.user.id;
 
-  const me = await db.user.findUnique({ where: { id: userId }, select: { phone: true, country: true } });
+  const me = await db.user.findUnique({ where: { id: userId }, select: { phone: true } });
   const bearer = request.headers.get("authorization")?.startsWith("Bearer ") ?? false;
   if (!bearer || !appleIapFor(me?.phone, platformOf(request))) {
     return NextResponse.json({ error: "الشراء عبر Apple غير متاح حالياً", code: "APPLE_IAP_DISABLED" }, { status: 403 });

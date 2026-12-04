@@ -21,35 +21,70 @@ import { grantProCredits, isUniqueViolation } from "@/lib/pro/grants";
 import { addMonth, addPlanPeriod } from "@/lib/pro/dates";
 import { PRO_STARTED_BODY, PRO_STARTED_TITLE } from "@/lib/pro/notices";
 import { liveProWhere } from "@/lib/pro/status";
-import { PRO_PAGE_PATH, PRO_PLAN_LABELS, proOffersFor, proPlanName, type ProPlanId } from "@/lib/pro/plans";
+import { PRO_PAGE_PATH, PRO_PLAN_LABELS, planFromName, proOffersFor, proPlanName, type ProPlanId } from "@/lib/pro/plans";
 import { isTestPhone } from "@/lib/test-accounts";
 import { appleIapPhones, isAppleIapPhone } from "@/lib/payments/apple/gate";
 import { appleProduct, packageForAppleCredits, type AppleProduct } from "@/lib/payments/apple/products";
 import type { AppleTx } from "@/lib/payments/apple/verify";
 
-export type AppleNotAppliedReason = "OTHER_ACCOUNT" | "ALREADY_PRO" | "NOT_GATED" | "NOT_SOLD" | "NO_MEMBER";
+export type AppleNotAppliedReason = "OTHER_ACCOUNT" | "ALREADY_PRO" | "NOT_GATED" | "NOT_SOLD" | "NO_MEMBER" | "REVOKED";
 export type AppleApplyResult = { status: "applied" | "already" | "not_applied"; reason?: AppleNotAppliedReason };
 
 const NOT_APPLIED = "APPLE_NOT_APPLIED:";
-const REASONS: readonly AppleNotAppliedReason[] = ["OTHER_ACCOUNT", "ALREADY_PRO", "NOT_GATED", "NOT_SOLD", "NO_MEMBER"];
+const REASONS: readonly AppleNotAppliedReason[] = ["OTHER_ACCOUNT", "ALREADY_PRO", "NOT_GATED", "NOT_SOLD", "NO_MEMBER", "REVOKED"];
 
 type Member = { id: string; phone: string | null; country: string | null; appleAccountToken: string | null };
 const MEMBER_SELECT = { id: true, phone: true, country: true, appleAccountToken: true } as const;
 
-/** What an earlier call made of this transaction: `already` (applied), the same refusal, or null (never seen) */
-async function earlierResult(transactionId: string): Promise<AppleApplyResult | null> {
-  const p = await db.payment.findUnique({ where: { appleTransactionId: transactionId }, select: { status: true, failureReason: true } });
+/**
+ * What an earlier call made of this transaction: `already` (applied), the same refusal, or null (never seen).
+ * A recorded Pro payment gets its keyed grant again first: if the grant failed after the payment was committed, the
+ * repeat (the app posts again, Apple notifies again) still delivers the credits; a grant already made is a no-op.
+ */
+async function earlierResult(tx: AppleTx): Promise<AppleApplyResult | null> {
+  const p = await db.payment.findUnique({
+    where: { appleTransactionId: tx.transactionId },
+    select: { id: true, status: true, failureReason: true, provider: true, type: true, planName: true, proSubscriptionId: true },
+  });
   if (!p) return null;
   const reason = p.failureReason?.startsWith(NOT_APPLIED) ? p.failureReason.slice(NOT_APPLIED.length) : null;
   if (p.status === "FAILED" && reason && (REASONS as readonly string[]).includes(reason)) {
     return { status: "not_applied", reason: reason as AppleNotAppliedReason };
   }
+  if (p.status === "COMPLETED" && p.provider === "APPLE" && p.type === "SUBSCRIPTION" && p.proSubscriptionId) {
+    const sub = await db.proSubscription.findUnique({
+      where: { id: p.proSubscriptionId },
+      select: { id: true, creditsPerGrant: true, currentPeriodEnd: true },
+    });
+    const plan = planFromName(p.planName);
+    if (sub && plan) {
+      const older = periodEndOf(tx, plan) < sub.currentPeriodEnd;
+      await grantForTransaction(tx, { subId: sub.id, paymentId: p.id, credits: sub.creditsPerGrant, startsYear: plan === "yearly" && !older });
+    }
+  }
   return { status: "already" };
 }
 
 /** A unique-key clash means another caller recorded this transaction first: answer what it recorded */
-async function afterClash(transactionId: string): Promise<AppleApplyResult> {
-  return (await earlierResult(transactionId)) ?? { status: "already" };
+async function afterClash(tx: AppleTx): Promise<AppleApplyResult> {
+  return (await earlierResult(tx)) ?? { status: "already" };
+}
+
+/** The end of the period this transaction paid for (Apple's expiry; one plan period on if Apple sent none) */
+function periodEndOf(tx: AppleTx, plan: ProPlanId): Date {
+  return tx.expiresDate ?? addPlanPeriod(tx.purchaseDate, plan);
+}
+
+/** The Pro credits of one Apple transaction, once by its key (whatever repeats) */
+function grantForTransaction(tx: AppleTx, step: { subId: string; paymentId: string; credits: number; startsYear: boolean }) {
+  return grantProCredits({
+    subscriptionId: step.subId,
+    paymentId: step.paymentId,
+    key: `apple:${tx.transactionId}`,
+    credits: step.credits,
+    // Yearly: this payment is month 1 of a paid year; the morning task gives months 2 to 12 (as Stripe yearly)
+    ...(step.startsYear ? { restartYear: true, advanceNextTo: addMonth(tx.purchaseDate) } : {}),
+  });
 }
 
 /** The caller; else the member Apple's token names; else the owner of the Apple subscription */
@@ -72,32 +107,37 @@ function gated(phone: string | null, environment: AppleTx["environment"]): boole
   return !!phone && (list === "*" ? isTestPhone(phone) : list.includes(phone));
 }
 
-/** Records a refused transaction once (FAILED, with Apple's price when sent) and alerts the admins the first time */
+/**
+ * Records a refused transaction once (FAILED, with Apple's price when sent) and alerts the admins the first time.
+ * NO_MEMBER is never recorded (alert only): a later post by the real member must still apply it.
+ */
 async function refuse(
   tx: AppleTx,
   member: Member | null,
   reason: AppleNotAppliedReason,
   what: { type: "PACKAGE" | "SUBSCRIPTION"; planName: string | null },
 ): Promise<AppleApplyResult> {
-  try {
-    await db.payment.create({
-      data: {
-        userId: member?.id ?? null,
-        type: what.type,
-        planName: what.planName,
-        amount: tx.price ?? 0,
-        currency: tx.currency ?? "USD",
-        provider: "APPLE",
-        status: "FAILED",
-        failureReason: NOT_APPLIED + reason,
-        providerTxId: tx.transactionId,
-        appleTransactionId: tx.transactionId,
-        description: `Apple ${tx.productId}`,
-      },
-    });
-  } catch (e) {
-    if (isUniqueViolation(e)) return afterClash(tx.transactionId);
-    throw e;
+  if (reason !== "NO_MEMBER") {
+    try {
+      await db.payment.create({
+        data: {
+          userId: member?.id ?? null,
+          type: what.type,
+          planName: what.planName,
+          amount: tx.price ?? 0,
+          currency: tx.currency ?? "USD",
+          provider: "APPLE",
+          status: "FAILED",
+          failureReason: NOT_APPLIED + reason,
+          providerTxId: tx.transactionId,
+          appleTransactionId: tx.transactionId,
+          description: `Apple ${tx.productId}`,
+        },
+      });
+    } catch (e) {
+      if (isUniqueViolation(e)) return afterClash(tx);
+      throw e;
+    }
   }
   console.warn("[apple] transaction not applied:", reason, tx.transactionId, tx.productId, member?.id ?? null);
   await sendAdminAlert(
@@ -111,7 +151,7 @@ async function refuse(
 }
 
 export async function applyAppleTransaction(tx: AppleTx, opts: { userId?: string } = {}): Promise<AppleApplyResult> {
-  const earlier = await earlierResult(tx.transactionId);
+  const earlier = await earlierResult(tx);
   if (earlier) return earlier;
 
   const product = appleProduct(tx.productId);
@@ -122,6 +162,8 @@ export async function applyAppleTransaction(tx: AppleTx, opts: { userId?: string
     planName: product?.kind === "pro" ? proPlanName(product.plan) : null,
   };
   if (!member) return refuse(tx, null, "NO_MEMBER", what);
+  // Refunded or revoked by Apple before we applied it: nothing to grant
+  if (tx.revocationDate) return refuse(tx, member, "REVOKED", what);
   // The app always passes the member's own token: another one is another account's purchase (one Apple ID, two
   // accounts), and an Apple subscription stays with the account it was bought on
   if ((tx.appAccountToken && tx.appAccountToken !== member.appleAccountToken) || (sub && sub.userId !== member.id)) {
@@ -167,7 +209,7 @@ async function applyPack(
       return payment.id;
     });
   } catch (e) {
-    if (isUniqueViolation(e)) return afterClash(tx.transactionId);
+    if (isUniqueViolation(e)) return afterClash(tx);
     throw e;
   }
   await afterPackCredited(member.id, pkg.credits, paymentId);
@@ -207,7 +249,7 @@ async function applyPro(
   });
   if (liveStripe) return refuse(tx, member, "ALREADY_PRO", what);
 
-  const periodEnd = tx.expiresDate ?? addPlanPeriod(tx.purchaseDate, plan);
+  const periodEnd = periodEndOf(tx, plan);
   let step: { subId: string; paymentId: string; credits: number; startsYear: boolean; started: boolean };
   try {
     step = await withAppleSubscriptionLock(tx.originalTransactionId, async (t) => {
@@ -264,18 +306,11 @@ async function applyPro(
       return { subId: sub.id, paymentId: payment.id, credits: sub.creditsPerGrant, startsYear: plan === "yearly" && !older, started };
     });
   } catch (e) {
-    if (isUniqueViolation(e)) return afterClash(tx.transactionId);
+    if (isUniqueViolation(e)) return afterClash(tx);
     throw e;
   }
 
-  await grantProCredits({
-    subscriptionId: step.subId,
-    paymentId: step.paymentId,
-    key: `apple:${tx.transactionId}`,
-    credits: step.credits,
-    // Yearly: this payment is month 1 of a paid year; the morning task gives months 2 to 12 (as Stripe yearly)
-    ...(step.startsYear ? { restartYear: true, advanceNextTo: addMonth(tx.purchaseDate) } : {}),
-  });
+  await grantForTransaction(tx, step);
   if (step.started) {
     try {
       await notify({ userId: member.id, type: "PAYMENT", title: PRO_STARTED_TITLE, body: PRO_STARTED_BODY, url: PRO_PAGE_PATH, sms: false });

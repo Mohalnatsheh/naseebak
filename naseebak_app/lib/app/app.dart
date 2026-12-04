@@ -8,6 +8,7 @@ import '../core/push/push_service.dart';
 import '../core/routing/router.dart';
 import '../core/update/app_update.dart';
 import '../features/home/counts.dart';
+import '../features/store/apple_store.dart';
 import '../core/theme/app_theme.dart';
 import 'maintenance_gate.dart';
 import 'material_labels.dart';
@@ -26,6 +27,12 @@ class NaseebakApp extends ConsumerWidget {
     ref.listen(authControllerProvider.select((a) => a.isSignedIn), (_, signedIn) {
       final push = ref.read(pushServiceProvider);
       signedIn ? push.start() : push.reset();
+    });
+    // Apple purchases follow the session too: StoreKit is listened to from sign-in (also a restored session) while
+    // the member buys through Apple, so unfinished transactions reach the server as early as possible
+    ref.listen(appleIapProvider, (_, on) {
+      final store = ref.read(appleStoreProvider);
+      on ? store.start() : store.stop();
     });
     // The balance the counts carry (credit on interest) keeps the stored one fresh: it changes elsewhere too
     ref.listen(countsProvider.select((c) => c.valueOrNull?.credits), (_, credits) {

@@ -17,6 +17,7 @@ class CreditPackage {
     this.popular = false,
     this.wasPrice,
     this.bonusCredits = 0,
+    this.appleProductId,
   });
 
   factory CreditPackage.fromJson(Map<String, dynamic> j) => CreditPackage(
@@ -30,6 +31,7 @@ class CreditPackage {
         popular: asBool(j['popular']) ?? false,
         wasPrice: asDouble(j['wasPrice']),
         bonusCredits: asInt(j['bonusCredits']) ?? 0,
+        appleProductId: asString(j['appleProductId']),
       );
 
   final String id;
@@ -47,6 +49,9 @@ class CreditPackage {
   /// Extra credits from a sale offer (0 = none). [name] already carries «+ N هدية» for older apps; [credits] stays
   /// the package's own.
   final int bonusCredits;
+
+  /// The App Store product sold for this package (only to an iPhone with Apple purchases on)
+  final String? appleProductId;
 }
 
 /// The sale offer open now (`offer` of `/api/payments/plans`, sent only where buying is open)
@@ -79,6 +84,15 @@ class Plans {
   final bool purchasesEnabled;
   final List<CreditPackage> packages;
   final CreditOffer? offer;
+}
+
+/// `POST /api/payments/apple/transactions` answered 200: `applied`, `already` or `not_applied` (then [message] says
+/// why, in Arabic). Any other answer is thrown as an [ApiException].
+class AppleTransactionResult {
+  const AppleTransactionResult({required this.status, this.reason, this.message});
+  final String status;
+  final String? reason;
+  final String? message;
 }
 
 class CheckoutStart {
@@ -163,6 +177,16 @@ class CreditsRepository {
   /// Local mock payments only (404 on real servers).
   Future<void> completeMock(String paymentId, {required bool paid}) async {
     await _api.post('/api/dev/mock-checkout/$paymentId', body: {'outcome': paid ? 'paid' : 'cancelled'});
+  }
+
+  /// Hands a StoreKit transaction ([jws]: its signed JWS) to the server, which credits it or grants Pro
+  Future<AppleTransactionResult> postAppleTransaction(String jws) async {
+    final j = await _api.post('/api/payments/apple/transactions', body: {'jws': jws});
+    return AppleTransactionResult(
+      status: asStringOr(j['status']),
+      reason: asString(j['reason']),
+      message: asString(j['message']),
+    );
   }
 
   Future<({List<PaymentRecord> items, int balance, PageInfo page})> history({int page = 1}) async {

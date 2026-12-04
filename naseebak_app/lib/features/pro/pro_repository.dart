@@ -18,6 +18,7 @@ class ProOffer {
     required this.credits,
     required this.interval,
     this.bonusCredits = 0,
+    this.appleProductId,
   });
 
   factory ProOffer.fromJson(Map<String, dynamic> j) => ProOffer(
@@ -29,6 +30,7 @@ class ProOffer {
         credits: asInt(j['credits']) ?? 0,
         interval: asStringOr(j['interval']),
         bonusCredits: asInt(j['bonusCredits']) ?? 0,
+        appleProductId: asString(j['appleProductId']),
       );
 
   /// weekly | monthly | yearly
@@ -50,6 +52,9 @@ class ProOffer {
 
   /// The sale offer's gift with the first payment (0: no offer, and every server before it)
   final int bonusCredits;
+
+  /// The App Store subscription sold for this plan (only to an iPhone with Apple purchases on)
+  final String? appleProductId;
 }
 
 /// `GET /api/pro`
@@ -67,6 +72,7 @@ class MyProState {
     this.nextGrantAt,
     this.chatDelete = false,
     this.offer,
+    this.store,
   });
 
   factory MyProState.fromJson(Map<String, dynamic> j) => MyProState(
@@ -82,7 +88,11 @@ class MyProState {
         nextGrantAt: asDate(j['nextGrantAt']),
         chatDelete: asBool(j['chatDelete']) ?? false,
         offer: CreditOffer.fromJson(j['offer']),
+        store: asString(j['store']),
       );
+
+  /// Where the current subscription was bought: `apple` | `stripe`; null when not Pro (and from older servers)
+  final String? store;
 
   /// The sale offer open now (null: none, and every server before it)
   final CreditOffer? offer;

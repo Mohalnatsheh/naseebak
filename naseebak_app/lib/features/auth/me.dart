@@ -16,6 +16,8 @@ class Me {
     required this.profileExists,
     required this.profileComplete,
     this.appPayments = true,
+    this.appleIap = false,
+    this.appleAccountToken,
     this.deletionScheduledFor,
   });
 
@@ -34,6 +36,8 @@ class Me {
       profileExists: asBool(profile['exists']) ?? false,
       profileComplete: asBool(profile['complete']) ?? false,
       appPayments: asBool(j['appPayments']) ?? true,
+      appleIap: asBool(j['appleIap']) ?? false,
+      appleAccountToken: asString(j['appleAccountToken']),
       deletionScheduledFor: asDate(asMap(j['deletion'])['scheduledFor']),
     );
   }
@@ -55,6 +59,12 @@ class Me {
   /// Buying credits shown in the app (Admin → Settings → Mobile app; always off for test accounts)
   final bool appPayments;
 
+  /// Buying goes through Apple in-app purchase instead of Stripe (iPhone app and a member the server lets in)
+  final bool appleIap;
+
+  /// The member's UUID for StoreKit's appAccountToken (sent only with [appleIap])
+  final String? appleAccountToken;
+
   /// A pending deletion request: the account is paused until then and deleted for good on this date
   final DateTime? deletionScheduledFor;
 
@@ -73,6 +83,8 @@ class Me {
         profileExists: profileExists,
         profileComplete: profileComplete,
         appPayments: appPayments,
+        appleIap: appleIap,
+        appleAccountToken: appleAccountToken,
         deletionScheduledFor: deletionScheduledFor,
       );
 }

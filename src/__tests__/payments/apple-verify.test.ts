@@ -17,6 +17,11 @@ vi.mock("@apple/app-store-server-library", () => {
     OFF = 0,
     ON = 1,
   }
+  enum VerificationStatus {
+    OK = 0,
+    VERIFICATION_FAILURE = 1,
+    RETRYABLE_VERIFICATION_FAILURE = 2,
+  }
   class VerificationException extends Error {
     constructor(public status: number) {
       super("VerificationException " + status);
@@ -24,6 +29,9 @@ vi.mock("@apple/app-store-server-library", () => {
   }
   const decode = (jws: string, environment: string) => {
     if (jws === "bad") throw new VerificationException(1);
+    // Apple's certificate status could not be fetched (Production only): the same data may pass later
+    if (jws === "retry" && environment === Environment.PRODUCTION) throw new VerificationException(2);
+    if (jws === "retry") throw new VerificationException(1);
     const payload = JSON.parse(jws);
     const env = payload.environment ?? payload.data?.environment;
     if (env !== environment) throw new VerificationException(5);
@@ -46,7 +54,7 @@ vi.mock("@apple/app-store-server-library", () => {
       return decode(jws, this.environment);
     }
   }
-  return { Environment, AutoRenewStatus, VerificationException, SignedDataVerifier };
+  return { Environment, AutoRenewStatus, VerificationException, VerificationStatus, SignedDataVerifier };
 });
 
 import { verifyAppleTransaction, verifyAppleNotification, AppleVerifyError } from "@/lib/payments/apple/verify";
@@ -120,7 +128,15 @@ describe("verifyAppleTransaction", () => {
   });
 
   it("refuses a bad signature", async () => {
-    await expect(verifyAppleTransaction("bad")).rejects.toBeInstanceOf(AppleVerifyError);
+    const err = await verifyAppleTransaction("bad").catch((e) => e);
+    expect(err).toBeInstanceOf(AppleVerifyError);
+    expect(err.retryable).toBe(false);
+  });
+
+  it("marks a failure retryable when any environment's check failed for a passing reason", async () => {
+    const err = await verifyAppleTransaction("retry").catch((e) => e);
+    expect(err).toBeInstanceOf(AppleVerifyError);
+    expect(err.retryable).toBe(true);
   });
 
   it("refuses an Xcode transaction in production even with the local flag", async () => {

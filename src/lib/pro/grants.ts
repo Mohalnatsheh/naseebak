@@ -12,7 +12,8 @@ const YEARLY_GRANT_MONTHS = 12;
 
 class NoMemberError extends Error {}
 
-function isUniqueViolation(e: unknown): boolean {
+/** Prisma's unique-key clash (P2002): a row with that key already exists */
+export function isUniqueViolation(e: unknown): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 }
 

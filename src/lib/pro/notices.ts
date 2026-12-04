@@ -1,4 +1,7 @@
 /** Texts of Pro notices shared by several modules (db-free, so no module cycle between the webhook and manage code) */
+/** Pro became live (a first paid Stripe invoice, a new Apple subscription) */
+export const PRO_STARTED_TITLE = "أصبحت عضوية Pro فعّالة";
+export const PRO_STARTED_BODY = "يمكنك الآن إرسال الصور والرسائل الصوتية في المحادثات.";
 export const PRO_ENDED_TITLE = "انتهت عضوية Pro";
 export const PRO_ENDED_BODY = "يمكنك الاشتراك في Pro من جديد في أي وقت من صفحة عضوية Pro.";
 /** A renewal payment failed: there is no card update here (Stripe retries), so say what happens and what can be done */

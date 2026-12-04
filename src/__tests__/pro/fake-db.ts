@@ -12,16 +12,18 @@ const cmp = (a: unknown, b: unknown) => (a instanceof Date && b instanceof Date 
 
 function matches(row: Row, where: Where = {}): boolean {
   return Object.entries(where).every(([k, v]) => {
+    // A field never written reads as null, like a Prisma column
+    const value = row[k] ?? null;
     if (v && typeof v === "object" && !(v instanceof Date)) {
       const op = v as Record<string, unknown>;
       if ("in" in op && !(op.in as unknown[]).includes(row[k])) return false;
-      if ("not" in op && row[k] === op.not) return false;
+      if ("not" in op && value === op.not) return false;
       if ("lt" in op && !(row[k] != null && cmp(row[k], op.lt) < 0)) return false;
       if ("lte" in op && !(row[k] != null && cmp(row[k], op.lte) <= 0)) return false;
       if ("gt" in op && !(row[k] != null && cmp(row[k], op.gt) > 0)) return false;
       return true;
     }
-    return row[k] === v;
+    return value === (v ?? null);
   });
 }
 

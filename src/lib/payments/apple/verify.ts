@@ -11,6 +11,8 @@ import {
   AutoRenewStatus,
   Environment,
   SignedDataVerifier,
+  VerificationException,
+  VerificationStatus,
   type JWSTransactionDecodedPayload,
 } from "@apple/app-store-server-library";
 
@@ -42,9 +44,12 @@ export type AppleNotification = {
   renewal: { autoRenewStatus: boolean; autoRenewProductId: string | null } | null;
 };
 
-/** Apple's data could not be verified (bad signature, another app, an environment not allowed here) */
+/**
+ * Apple's data could not be verified (bad signature, another app, an environment not allowed here). `retryable`: a
+ * check failed for a passing reason (Apple's certificate status could not be fetched), so the same data may pass later.
+ */
 export class AppleVerifyError extends Error {
-  constructor(message: string) {
+  constructor(message: string, readonly retryable = false) {
     super(message);
     this.name = "AppleVerifyError";
   }
@@ -86,14 +91,16 @@ const reason = (e: unknown) => (e instanceof Error ? e.message || e.name : Strin
 /** Runs `check` with each allowed environment's verifier; the first success wins, else one error naming each failure */
 async function inSomeEnvironment<T>(check: (v: SignedDataVerifier, env: AppleEnvironment) => Promise<T>): Promise<T> {
   const failures: string[] = [];
+  let retryable = false;
   for (const env of environments()) {
     try {
       return await check(verifierFor(env), env);
     } catch (e) {
       failures.push(`${env}: ${reason(e)}`);
+      if (e instanceof VerificationException && e.status === VerificationStatus.RETRYABLE_VERIFICATION_FAILURE) retryable = true;
     }
   }
-  throw new AppleVerifyError("Apple data not verified (" + failures.join("; ") + ")");
+  throw new AppleVerifyError("Apple data not verified (" + failures.join("; ") + ")", retryable);
 }
 
 const date = (ms: number | undefined) => (typeof ms === "number" ? new Date(ms) : null);

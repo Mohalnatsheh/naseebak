@@ -60,16 +60,23 @@ export async function fulfilCheckoutSession(session: Stripe.Checkout.Session): P
   });
   if (!fulfilled) return "already";
 
-  // Outside the transaction: a missing history row must never block a purchase
-  await recordCredit({ userId, delta: creditsNum, reason: "PURCHASE", refId: paymentId });
+  await afterPackCredited(userId, creditsNum, paymentId);
+  return "fulfilled";
+}
+
+/**
+ * After a pack's credits are in (Stripe here, Apple in lib/payments/apple/apply): the history row and the notice.
+ * Outside the credit transaction: a missing history row must never block a purchase.
+ */
+export async function afterPackCredited(userId: string, credits: number, paymentId: string): Promise<void> {
+  await recordCredit({ userId, delta: credits, reason: "PURCHASE", refId: paymentId });
   await notify({
     userId,
     type: "PAYMENT",
     title: "تم شراء الرصيد بنجاح",
-    body: `تمت إضافة الأرصدة إلى حسابك (${creditsNum}).`,
+    body: `تمت إضافة الأرصدة إلى حسابك (${credits}).`,
     url: "/dashboard/payments",
   });
-  return "fulfilled";
 }
 
 /** How far back the daily job looks (Stripe keeps a checkout payable for 24 hours) */

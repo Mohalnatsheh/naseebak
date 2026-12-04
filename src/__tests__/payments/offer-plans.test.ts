@@ -28,7 +28,7 @@ beforeEach(() => {
 describe("GET /api/payments/plans with a sale offer", () => {
   it("names each package with its gift and sends the offer, credits stay the base", async () => {
     offer.percent = 50;
-    const body = await (await GET()).json();
+    const body = await (await GET(new Request("http://x"))).json();
     expect(body.offer).toMatchObject({ percent: 50, title: "عروض الجمعة البيضاء" });
     const ten = body.packages.find((p: { id: string }) => p.id === "launch_10");
     expect(ten).toMatchObject({ name: "10 أرصدة + 5 هدية", bonusCredits: 5, credits: 10 });
@@ -38,7 +38,7 @@ describe("GET /api/payments/plans with a sale offer", () => {
     offer.percent = 50;
     gate.selling = false;
     db.user.findUnique.mockResolvedValue({ country: "LB" });
-    const body = await (await GET()).json();
+    const body = await (await GET(new Request("http://x"))).json();
     expect(body.offer).toBeNull();
     for (const p of body.packages) {
       expect(p.bonusCredits).toBeUndefined();
@@ -47,7 +47,7 @@ describe("GET /api/payments/plans with a sale offer", () => {
   });
 
   it("offer off: plain packages and offer null", async () => {
-    const body = await (await GET()).json();
+    const body = await (await GET(new Request("http://x"))).json();
     expect(body.offer).toBeNull();
     expect(body.packages.find((p: { id: string }) => p.id === "launch_10").name).toBe("10 أرصدة");
   });

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const db = vi.hoisted(() => ({
   user: { findUnique: vi.fn() },
@@ -193,6 +193,38 @@ describe("POST /api/pro/checkout", () => {
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: "تعذّر بدء عملية الدفع الآن. يمكنك المحاولة مرة أخرى بعد قليل.", code: "CHECKOUT_FAILED" });
     spy.mockRestore();
+  });
+});
+
+describe("POST /api/pro/checkout, Apple-gated iPhone", () => {
+  const post = (platform: string) =>
+    checkoutRoute(
+      new Request("http://x/api/pro/checkout", {
+        method: "POST",
+        headers: { authorization: "Bearer t", "x-app-platform": platform },
+        body: JSON.stringify({ plan: "monthly" }),
+      }),
+    );
+
+  beforeEach(() => {
+    process.env.APPLE_IAP_PHONES = "962790000001";
+    db.user.findUnique.mockResolvedValue({ country: "JO", phone: "962790000001" });
+  });
+  afterEach(() => {
+    delete process.env.APPLE_IAP_PHONES;
+  });
+
+  it("an iOS request is refused with USE_APPLE_IAP and Stripe is never called", async () => {
+    const res = await post("ios");
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "الشراء على iPhone يتم عبر Apple", code: "USE_APPLE_IAP" });
+    expect(stripe.create).not.toHaveBeenCalled();
+  });
+
+  it("the same phone on Android still checks out with Stripe", async () => {
+    const res = await post("android");
+    expect(res.status).toBe(200);
+    expect(stripe.create).toHaveBeenCalled();
   });
 });
 

@@ -8,6 +8,8 @@ import type { ProPlan } from "@prisma/client";
 import { proOffersFor, type ProPlanId } from "@/lib/pro/plans";
 import type { MyProState } from "@/lib/pro/pro-types";
 import { currentProSubscription } from "@/lib/pro/status";
+import { appleIapFor } from "@/lib/payments/apple/gate";
+import { appleProductIdForPlan } from "@/lib/payments/apple/products";
 
 export type ProStateUser = { country: string; phone: string | null };
 
@@ -38,9 +40,12 @@ export async function getMyProState(
   const selling = enabled && sellable && purchasesAvailable(countrySettings);
   // Sale offer: the first payment's bonus on each plan (lib/payments/offer)
   const sale = await activeOfferFor(selling);
+  const apple = appleIapFor(me?.phone, platform);
   const offers = (enabled && sellable ? proOffersFor(country, countrySettings.proPlans, jod) : []).map((o) => {
     const bonus = sale ? bonusFor(o.credits, sale.percent) : 0;
-    return bonus > 0 ? { ...o, bonusCredits: bonus } : o;
+    const withBonus = bonus > 0 ? { ...o, bonusCredits: bonus } : o;
+    // Apple-gated iPhone request only: the App Store product that sells this plan
+    return apple ? { ...withBonus, appleProductId: appleProductIdForPlan(o.id) } : withBonus;
   });
   return {
     enabled,
@@ -49,6 +54,7 @@ export async function getMyProState(
     renewsAt: sub ? sub.currentPeriodEnd.toISOString() : null,
     cancelAtPeriodEnd: sub?.cancelAtPeriodEnd ?? false,
     pastDue: sub?.status === "PAST_DUE",
+    store: sub ? (sub.appleOriginalTransactionId ? "apple" : "stripe") : null,
     ...(sub && { creditsPerGrant: sub.creditsPerGrant, nextGrantAt: nextGrantOf(sub) }),
     canBuy: selling && !sub && offers.length > 0,
     offers,

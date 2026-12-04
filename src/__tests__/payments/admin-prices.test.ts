@@ -113,7 +113,7 @@ describe("checkout and plans with admin prices", () => {
 
   it("the plans the site and the app read carry the set price", async () => {
     db.countrySetting.findMany.mockResolvedValue(saudiRow());
-    const body = await (await plans()).json();
+    const body = await (await plans(new Request("http://x"))).json();
     expect(body.purchasesEnabled).toBe(true);
     expect(body.packages[0]).toMatchObject({ id: "sa_10", credits: 10, price: 20, chargeLabel: "20 ر.س" });
   });

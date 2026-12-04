@@ -55,7 +55,7 @@ describe("GET /api/mobile/me", () => {
   it("lets a paused account through and shows its deletion date", async () => {
     const scheduledAt = new Date("2026-11-30T10:00:00Z");
     db.user.findUnique.mockResolvedValue({ ...user, deletionRequest: { scheduledAt, cancelledAt: null } });
-    const res = await GET();
+    const res = await GET(new Request("http://x"));
     expect(res.status).toBe(200);
     expect(auth.requireUser).toHaveBeenCalledWith({ allowDeactivated: true });
     expect((await res.json()).user).toMatchObject({ deactivated: true, deletion: { scheduledFor: scheduledAt.toISOString() } });
@@ -63,13 +63,13 @@ describe("GET /api/mobile/me", () => {
 
   it("a suspended account answers 403 SUSPENDED (the app shows its own page instead of retrying)", async () => {
     auth.requireUser.mockResolvedValue({ error: NextResponse.json({ error: "تم إيقاف حسابك" }, { status: 403 }) });
-    const res = await GET();
+    const res = await GET(new Request("http://x"));
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "تم إيقاف حسابك", code: "SUSPENDED" });
   });
 
   it("not signed in stays 401", async () => {
     auth.requireUser.mockResolvedValue({ error: NextResponse.json({ error: "غير مصرح" }, { status: 401 }) });
-    expect((await GET()).status).toBe(401);
+    expect((await GET(new Request("http://x"))).status).toBe(401);
   });
 });

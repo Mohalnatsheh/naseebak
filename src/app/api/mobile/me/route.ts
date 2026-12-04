@@ -8,7 +8,7 @@ import { recordActivityDay } from "@/lib/activity-days";
  * The signed-in member (cookie or Bearer token): account state, country, credits, setup progress, a pending
  * deletion. A suspended account answers 403 `SUSPENDED`.
  */
-export async function GET(request?: Request) {
+export async function GET(request: Request) {
   try {
     const result = await requireUser({ allowDeactivated: true });
     if ("error" in result) {

@@ -24,6 +24,7 @@ export const PRO_ERROR_MESSAGES: Record<ProErrorCode, string> = {
 /** The checkout route's own refusals, next to the Pro ones */
 export const PRO_ROUTE_MESSAGES = {
   APP_PURCHASES_DISABLED: "الشراء غير متاح في التطبيق حالياً",
+  USE_APPLE_IAP: "الشراء على iPhone يتم عبر Apple",
   CHECKOUT_FAILED: "تعذّر بدء عملية الدفع الآن. يمكنك المحاولة مرة أخرى بعد قليل.",
 } as const;
 

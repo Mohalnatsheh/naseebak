@@ -10,16 +10,20 @@ import {
 } from "@/lib/countries/settings";
 import { activeOfferFor, jodChargingFor } from "@/lib/settings";
 import { bonusFor, offerPackageName } from "@/lib/payments/offer";
+import { appleIapFor, platformOf } from "@/lib/payments/apple/gate";
+import { appleProductIdForPackage } from "@/lib/payments/apple/products";
 
 /** The packages of the member's country (a signed-out visitor: the country they chose) */
-export async function GET() {
+export async function GET(request: Request) {
   const session = await currentSession();
   const user = session?.user?.id
     ? await db.user.findUnique({
         where: { id: session.user.id },
-        select: { country: true },
+        select: { country: true, phone: true },
       })
     : null;
+  // Apple-gated iPhone request: each package also names its App Store product
+  const apple = appleIapFor(user?.phone, platformOf(request));
   const country = user?.country ?? (await getVisitorCountry());
   const cfg = countryConfig(country);
   const settings = await getCountrySettings(cfg.code);
@@ -37,6 +41,7 @@ export async function GET() {
     offer,
     packages: packagesFor(cfg.code, settings.packagePrices, jod).map((p) => {
       const bonus = offer ? bonusFor(p.credits, offer.percent) : 0;
+      const appleProductId = apple ? appleProductIdForPackage(p) : null;
       return {
         id: p.id,
         name: bonus > 0 ? offerPackageName(p.name, bonus) : p.name,
@@ -55,6 +60,8 @@ export async function GET() {
         ...(p.popular && { popular: true }),
         /** Opening offer: the old price, shown struck through */
         ...(p.wasPrice && { wasPrice: p.wasPrice }),
+        /** The App Store product that sells this pack; only on an Apple-gated iPhone request */
+        ...(appleProductId && { appleProductId }),
       };
     }),
   });

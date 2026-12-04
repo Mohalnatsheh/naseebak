@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { appPaymentsFor } from "@/lib/mobile-config";
+import { appleIapFor, platformOf } from "@/lib/payments/apple/gate";
 import { db } from "@/lib/db";
 import { getStripe } from "@/lib/stripe";
 import { CHECKOUT_APP } from "@/lib/payments/fulfil";
@@ -40,6 +41,10 @@ export async function POST(request: Request) {
     // Only the packages of the member's own country are on sale to them
     const me = await db.user.findUnique({ where: { id: session.user.id }, select: { country: true, phone: true } });
     const country = toCountry(me?.country);
+    // iPhone members on Apple in-app purchase never pay through Stripe
+    if (appleIapFor(me?.phone, platformOf(request))) {
+      return NextResponse.json({ error: "الشراء على iPhone يتم عبر Apple", code: "USE_APPLE_IAP" }, { status: 403 });
+    }
     // The app's checkout follows the app-only payments switch (the website's embedded checkout doesn't)
     if (hosted && !(await appPaymentsFor(me?.phone))) {
       return NextResponse.json({ error: "الشراء غير متاح في التطبيق حالياً", code: "APP_PURCHASES_DISABLED" }, { status: 403 });

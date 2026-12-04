@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const db = vi.hoisted(() => ({
   payment: { create: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
@@ -67,6 +67,33 @@ describe("POST /api/payments/checkout, switch jod_charging", () => {
     gate.selling = null;
     expect(stripe.create.mock.calls[0][0].line_items[0].price_data).toMatchObject({ currency: "sar", unit_amount: 1500 });
     expect(db.payment.create.mock.calls[0][0].data).toMatchObject({ currency: "SAR", chargeCurrency: "sar" });
+  });
+});
+
+describe("POST /api/payments/checkout, Apple-gated iPhone", () => {
+  const ios = (platform: string) =>
+    new Request("http://x", { method: "POST", headers: { "x-app-platform": platform }, body: JSON.stringify({ packageId: "launch_10", mode: "hosted" }) });
+
+  beforeEach(() => {
+    process.env.APPLE_IAP_PHONES = "962790000001";
+    db.user.findUnique.mockResolvedValue({ country: "JO", phone: "962790000001" });
+  });
+  afterEach(() => {
+    delete process.env.APPLE_IAP_PHONES;
+  });
+
+  it("an iOS request is refused with USE_APPLE_IAP, no Stripe call and no payment row", async () => {
+    const res = await checkout(ios("ios"));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "الشراء على iPhone يتم عبر Apple", code: "USE_APPLE_IAP" });
+    expect(stripe.create).not.toHaveBeenCalled();
+    expect(db.payment.create).not.toHaveBeenCalled();
+  });
+
+  it("the same phone on Android is not refused", async () => {
+    stripe.create.mockResolvedValue({ id: "cs_1", url: "https://checkout.stripe.com/x" });
+    const res = await checkout(ios("android"));
+    expect(res.status).toBe(200);
   });
 });
 

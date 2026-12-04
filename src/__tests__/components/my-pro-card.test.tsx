@@ -8,7 +8,7 @@ import { MyProCard } from "@/components/payments/my-pro-card";
 
 const base: MyProState = {
   enabled: true, isPro: true, plan: "yearly", renewsAt: "2027-10-01T00:00:00.000Z", cancelAtPeriodEnd: false, pastDue: false,
-  canBuy: false, offers: [], creditsPerGrant: 8, nextGrantAt: "2026-12-10T00:00:00.000Z",
+  store: "stripe", canBuy: false, offers: [], creditsPerGrant: 8, nextGrantAt: "2026-12-10T00:00:00.000Z",
 };
 
 describe("«اشتراكي» (QA WP2-18, Pro design P1)", () => {

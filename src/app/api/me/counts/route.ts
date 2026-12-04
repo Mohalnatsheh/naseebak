@@ -8,6 +8,7 @@ import { touchLastActive } from "@/lib/activity";
 import { recordActivityDay } from "@/lib/activity-days";
 import { countMutualTabs } from "@/lib/suggestions/feed";
 import { getMyProState, isAppRequest } from "@/lib/pro/my-state";
+import { platformOf } from "@/lib/payments/apple/gate";
 import { proPageShown } from "@/lib/pro/plans";
 import { interestPaywallFor } from "@/lib/payments/interest-paywall";
 
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
     const flags = { ...cycleFlags, authRedesign };
     // Badge and Pro link only. A failure is logged and leaves `pro` out of the answer: the website keeps the badge it
     // showed, and older apps treat a missing `pro` as before
-    const proState = await getMyProState(userId, { app: isAppRequest(request), me }).catch((e) => {
+    const proState = await getMyProState(userId, { app: isAppRequest(request), me, platform: platformOf(request) }).catch((e) => {
       console.error("Counts Pro state:", e);
       return undefined;
     });

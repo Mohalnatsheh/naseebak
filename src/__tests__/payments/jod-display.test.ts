@@ -25,7 +25,7 @@ beforeEach(() => {
 
 describe("GET /api/payments/plans with jod_charging", () => {
   it("off: Jordan's packages carry the dollar charge, as today", async () => {
-    const body = await (await plans()).json();
+    const body = await (await plans(new Request("http://x"))).json();
     expect(body.jodCharging).toBe(false);
     const p = body.packages.find((x: { id: string }) => x.id === "launch_10");
     expect(p.chargeUsd).toBe(4.23);
@@ -34,7 +34,7 @@ describe("GET /api/payments/plans with jod_charging", () => {
 
   it("on: no dollar charge, the label equals the price (the app hides it)", async () => {
     jod.on = true;
-    const body = await (await plans()).json();
+    const body = await (await plans(new Request("http://x"))).json();
     expect(body.jodCharging).toBe(true);
     const p = body.packages.find((x: { id: string }) => x.id === "launch_10");
     expect(p.chargeUsd).toBeUndefined();

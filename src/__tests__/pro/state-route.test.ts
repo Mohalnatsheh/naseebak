@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const db = vi.hoisted(() => ({ user: { findUnique: vi.fn() } }));
 const m = vi.hoisted(() => ({
@@ -132,5 +132,42 @@ describe("GET /api/pro with a sale offer", () => {
     m.purchasesAvailable.mockReturnValue(false);
     const body = await (await GET(web)).json();
     expect(body.offer).toBeNull();
+  });
+});
+
+describe("GET /api/pro, Apple", () => {
+  const iosApp = new Request("http://x/api/pro", { headers: { authorization: "Bearer t", "x-app-platform": "ios" } });
+  const androidApp = new Request("http://x/api/pro", { headers: { authorization: "Bearer t", "x-app-platform": "android" } });
+  const apple = { plan: "MONTHLY", status: "ACTIVE", currentPeriodEnd: new Date("2026-12-01T00:00:00Z"), cancelAtPeriodEnd: false, appleOriginalTransactionId: "1000000123" };
+
+  beforeEach(() => {
+    process.env.APPLE_IAP_PHONES = "962790000001";
+    db.user.findUnique.mockResolvedValue({ country: "JO", phone: "962790000001" });
+  });
+  afterEach(() => {
+    delete process.env.APPLE_IAP_PHONES;
+  });
+
+  it("passes the platform on: an Apple-gated iOS request gets an App Store product on each offer", async () => {
+    const s = await (await GET(iosApp)).json();
+    expect(m.appPaymentsFor).toHaveBeenCalledWith("962790000001", "ios");
+    expect(s.offers).toEqual([expect.objectContaining({ id: "monthly", appleProductId: "com.naseebak.pro.monthly" })]);
+  });
+
+  it("an Android request, or the website, gets the offers without the key", async () => {
+    for (const req of [androidApp, app, web]) {
+      const s = await (await GET(req)).json();
+      expect(s.offers).toHaveLength(1);
+      expect(s.offers[0]).not.toHaveProperty("appleProductId");
+    }
+  });
+
+  it("store: apple when the live subscription has an Apple transaction, stripe for another, null when none", async () => {
+    m.currentProSubscription.mockResolvedValue(apple);
+    expect((await (await GET(iosApp)).json()).store).toBe("apple");
+    m.currentProSubscription.mockResolvedValue({ ...apple, appleOriginalTransactionId: null });
+    expect((await (await GET(iosApp)).json()).store).toBe("stripe");
+    m.currentProSubscription.mockResolvedValue(null);
+    expect((await (await GET(iosApp)).json()).store).toBeNull();
   });
 });

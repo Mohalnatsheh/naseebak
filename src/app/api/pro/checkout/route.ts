@@ -3,6 +3,7 @@ import { z } from "zod/v4";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { appPaymentsFor } from "@/lib/mobile-config";
+import { appleIapFor, platformOf } from "@/lib/payments/apple/gate";
 import { PRO_PLAN_IDS } from "@/lib/pro/plans";
 import { PRO_ERROR_MESSAGES, PRO_ROUTE_MESSAGES, ProError, startProCheckout } from "@/lib/pro/checkout";
 
@@ -26,6 +27,10 @@ export async function POST(request: Request) {
   // Same rule as payments: the app follows the app-only payments switch, and test accounts (store review) never buy there
   if (request.headers.get("authorization")?.startsWith("Bearer ")) {
     const me = await db.user.findUnique({ where: { id: userId }, select: { phone: true } });
+    // iPhone members on Apple in-app purchase never pay through Stripe
+    if (appleIapFor(me?.phone, platformOf(request))) {
+      return NextResponse.json({ error: PRO_ROUTE_MESSAGES.USE_APPLE_IAP, code: "USE_APPLE_IAP" }, { status: 403 });
+    }
     if (!(await appPaymentsFor(me?.phone))) {
       return NextResponse.json({ error: PRO_ROUTE_MESSAGES.APP_PURCHASES_DISABLED, code: "APP_PURCHASES_DISABLED" }, { status: 403 });
     }

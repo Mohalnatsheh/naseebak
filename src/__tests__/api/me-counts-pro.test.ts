@@ -41,7 +41,13 @@ describe("GET /api/me/counts: the Pro page link rule", () => {
     proState.getMyProState.mockResolvedValue(state({ canBuy: true }));
     const data = await (await GET(web)).json();
     expect(data.pro).toEqual({ isPro: false, cancelAtPeriodEnd: false, showPage: true });
-    expect(proState.getMyProState).toHaveBeenCalledWith("u1", { app: false, me });
+    expect(proState.getMyProState).toHaveBeenCalledWith("u1", { app: false, me, platform: null });
+  });
+  it("passes the app platform on, so an Apple-gated iPhone test phone can buy", async () => {
+    proState.getMyProState.mockResolvedValue(state({ canBuy: true }));
+    const ios = new Request("http://x/api/me/counts", { headers: { authorization: "Bearer t", "x-app-platform": "ios" } });
+    await GET(ios);
+    expect(proState.getMyProState).toHaveBeenCalledWith("u1", { app: true, me, platform: "ios" });
   });
   it("showPage for a subscriber, even with sales off", async () => {
     proState.getMyProState.mockResolvedValue(state({ enabled: false, isPro: true, cancelAtPeriodEnd: true }));
@@ -50,7 +56,7 @@ describe("GET /api/me/counts: the Pro page link rule", () => {
   it("no showPage when nothing can be bought (switch off, not selling, test account in the app)", async () => {
     proState.getMyProState.mockResolvedValue(state({ enabled: false }));
     expect((await (await GET(app)).json()).pro.showPage).toBe(false);
-    expect(proState.getMyProState).toHaveBeenCalledWith("u1", { app: true, me });
+    expect(proState.getMyProState).toHaveBeenCalledWith("u1", { app: true, me, platform: null });
   });
   it("a failed Pro lookup is logged and left out of the answer (the page keeps its badge), never fails the poll", async () => {
     proState.getMyProState.mockRejectedValue(new Error("db"));

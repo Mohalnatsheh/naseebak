@@ -58,6 +58,8 @@ dependencies:
   just_audio: ^0.10.6
   audio_session: ^0.2.4
   in_app_purchase: ^3.2.3
+  # StoreKit 2 details (the transaction's appAccountToken)
+  in_app_purchase_storekit: ^0.4.17
 
 dev_dependencies:
   flutter_test:

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:in_app_purchase/in_app_purchase.dart' show ProductDetails;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/analytics/analytics.dart';
@@ -18,6 +19,7 @@ import '../../shared/widgets/grouped_section.dart';
 import '../home/counts.dart';
 import '../pro/pro_repository.dart';
 import '../pro/pro_section.dart';
+import '../store/apple_store.dart';
 import 'credits_repository.dart';
 import 'sale_offer_banner.dart';
 
@@ -27,6 +29,10 @@ import 'sale_offer_banner.dart';
 /// back to the foreground, until it is COMPLETED / FAILED or [pollWindow] passes. The waiting dialog can be closed
 /// («إخفاء» or back) — the check goes on and a snack reports the result. Still PENDING a moment after the member
 /// returns ([cancelGrace]) → «إلغاء الدفع» (`POST /api/payments/cancel`; the server credits it if it was paid).
+///
+/// With Apple purchases on ([appleIapProvider], the gated iPhone) packages are sold by the App Store instead: each shows
+/// Apple's price (a pack Apple doesn't sell is hidden), «شراء» opens Apple's sheet, and the outcome comes from
+/// [AppleStore.events]. No Stripe page, polling or sale offer then.
 class CreditsScreen extends ConsumerStatefulWidget {
   const CreditsScreen({
     super.key,
@@ -78,16 +84,20 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
 
   CreditsRepository get _repo => ref.read(creditsRepositoryProvider);
 
+  StreamSubscription<AppleStoreEvent>? _appleEvents;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // Balance and the app payments switch may have changed since `me` was read
     ref.read(authControllerProvider.notifier).refreshMe();
+    _appleEvents = ref.read(appleStoreProvider).events.listen(_onAppleEvent);
   }
 
   @override
   void dispose() {
+    _appleEvents?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _pollRun++;
     _graceTimer?.cancel();
@@ -152,6 +162,40 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
     _track(paymentId);
     _poll();
     _showWaitDialog();
+  }
+
+  /// «شراء» with Apple purchases on: Apple's sheet for the pack's product; the outcome comes on the store's events
+  Future<void> _buyApple(CreditPackage pkg, ProductDetails product) async {
+    if (_buying != null) return;
+    setState(() => _buying = pkg.id);
+    ref.read(analyticsProvider).checkoutStarted(pkg.id);
+    try {
+      await ref.read(appleStoreProvider).buy(product, consumable: true);
+    } finally {
+      if (mounted) setState(() => _buying = null);
+    }
+  }
+
+  /// A credit pack's outcome from Apple, on this screen while it is the one on top (the Pro screen pushed over it
+  /// answers its own). Pro products are left to the Pro screen; a closed sheet needs no line.
+  Future<void> _onAppleEvent(AppleStoreEvent e) async {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    switch (e) {
+      case Applied(:final productId) when !isAppleProProduct(productId):
+        ref.invalidate(paymentHistoryProvider);
+        await ref.read(authControllerProvider.notifier).refreshMe();
+        if (!mounted) return;
+        final credits = ref.read(authControllerProvider).me?.credits ?? 0;
+        showSnack(context, 'تم الدفع بنجاح. رصيدك الآن $credits.');
+      case Already(:final productId) when !isAppleProProduct(productId):
+        ref.invalidate(paymentHistoryProvider);
+      case Pending():
+        showSnack(context, applePendingMessage);
+      case NotApplied(:final message) || Failed(:final message):
+        showSnack(context, message);
+      case Applied() || Already() || Cancelled():
+        break;
+    }
   }
 
   /// Starts following [paymentId] (replacing an earlier one)
@@ -330,6 +374,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
         ? (ref.watch(paymentHistoryProvider).valueOrNull?.items ?? const <PaymentRecord>[]).take(3).toList()
         : const <PaymentRecord>[];
     final creditOnInterest = flags?.creditOnInterest ?? false;
+    final apple = ref.watch(appleIapProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('الرصيد'),
@@ -342,6 +387,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(plansProvider);
+          if (apple) ref.invalidate(appleProductsProvider);
           if (payments) {
             ref.invalidate(proStateProvider);
             ref.invalidate(paymentHistoryProvider);
@@ -370,7 +416,9 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
                   height: 260,
                   child: ErrorView(error: e, onRetry: () => ref.invalidate(plansProvider)),
                 ),
-                data: (p) => _buyingSection(p, creditOnInterest: creditOnInterest),
+                data: (p) => apple
+                    ? _appleBuyingSection(p, creditOnInterest: creditOnInterest)
+                    : _buyingSection(p, creditOnInterest: creditOnInterest),
               ),
             const SizedBox(height: AppSpace.md),
             Padding(
@@ -446,12 +494,77 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
     );
   }
 
-  GroupedRow _packageRow(CreditPackage pkg, {required bool enabled, required bool lowest}) {
-    final price = '${formatAmount(pkg.price)} ${pkg.currencySymbol}';
+  /// «شراء رصيد» sold by the App Store: the packs Apple sells, at Apple's price. No sale offer (Apple purchases never
+  /// get its gift), no struck or dollar price, no Stripe note.
+  Widget _appleBuyingSection(Plans p, {required bool creditOnInterest}) {
+    final products = ref.watch(appleProductsProvider(appleProductsKey(p.packages.map((k) => k.appleProductId))));
+    return products.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.only(top: AppSpace.xl),
+        child: SkeletonBox(height: 60),
+      ),
+      error: (e, _) => SizedBox(
+        height: 260,
+        child: ErrorView(error: e, onRetry: () => ref.invalidate(appleProductsProvider)),
+      ),
+      data: (byId) {
+        final sold = [
+          for (final pkg in p.packages)
+            if (byId[pkg.appleProductId] case final product?) (pkg: pkg, product: product),
+        ];
+        final lowest = lowestRatePackageId([for (final s in sold) s.pkg], priceOf: (pkg) {
+          return sold.firstWhere((s) => s.pkg.id == pkg.id).product.rawPrice;
+        });
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _GroupHeader('شراء رصيد'),
+            if (!p.purchasesEnabled) ...[
+              const InfoBanner(
+                key: Key('purchases-disabled'),
+                text: 'شراء الرصيد غير متاح في دولتك حالياً. سنُعلمك عند توفره.',
+                tone: BannerTone.warning,
+              ),
+              const SizedBox(height: AppSpace.md),
+            ],
+            if (sold.isEmpty)
+              const InfoBanner(text: 'لا توجد باقات متاحة حالياً.')
+            else ...[
+              GroupedSection(rows: [
+                for (final s in sold)
+                  _packageRow(
+                    s.pkg,
+                    enabled: p.purchasesEnabled,
+                    lowest: s.pkg.id == lowest,
+                    apple: s.product,
+                  ),
+              ]),
+              if (p.purchasesEnabled && creditOnInterest) ...[
+                const SizedBox(height: AppSpace.sm),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+                  child: Text(
+                    'يُعاد الرصيد إن لم يصل ردّ وانتهى الاقتراح.',
+                    style: AppText.caption.copyWith(color: AppColors.muted),
+                  ),
+                ),
+              ],
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  /// One pack. With [apple] (the App Store's product) it shows Apple's price and buys through Apple, with none of the
+  /// Stripe-only lines (gift, struck price, dollar charge).
+  GroupedRow _packageRow(CreditPackage pkg, {required bool enabled, required bool lowest, ProductDetails? apple}) {
+    final price = apple?.price ?? '${formatAmount(pkg.price)} ${pkg.currencySymbol}';
     // The server puts the gift in `name` for older apps; here it is its own tag
     final title = pkg.bonusCredits > 0 && pkg.credits > 0 ? creditsCount(pkg.credits) : pkg.name;
-    final was = pkg.wasPrice != null && pkg.wasPrice! > pkg.price;
-    final charge = pkg.chargeLabel != null && !pkg.chargeLabel!.contains(pkg.currencySymbol);
+    final was = apple == null && pkg.wasPrice != null && pkg.wasPrice! > pkg.price;
+    final charge = apple == null && pkg.chargeLabel != null && !pkg.chargeLabel!.contains(pkg.currencySymbol);
+    final bonus = apple == null ? pkg.bonusCredits : 0;
     final busy = _buying == pkg.id;
     return GroupedRow(
       rowKey: Key('package-${pkg.id}'),
@@ -459,8 +572,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
       tags: [
         if (pkg.popular) const Pill(text: 'الأكثر طلباً', color: AppColors.gold),
         if (lowest) const Pill(text: 'أقل سعر للرصيد'),
-        if (pkg.bonusCredits > 0)
-          Pill(text: '+${pkg.bonusCredits} هدية', color: AppColors.gold, icon: Icons.card_giftcard_rounded),
+        if (bonus > 0) Pill(text: '+$bonus هدية', color: AppColors.gold, icon: Icons.card_giftcard_rounded),
       ],
       subtitle: !was && !charge && enabled
           ? null
@@ -481,11 +593,11 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
       trailing: enabled
           ? Semantics(
               button: true,
-              label: pkg.bonusCredits > 0 ? 'شراء $title بسعر $price، +${pkg.bonusCredits} هدية' : 'شراء $title بسعر $price',
+              label: bonus > 0 ? 'شراء $title بسعر $price، +$bonus هدية' : 'شراء $title بسعر $price',
               excludeSemantics: true,
               child: FilledButton(
                 key: Key('buy-${pkg.id}'),
-                onPressed: busy || _buying != null ? null : () => _buy(pkg),
+                onPressed: busy || _buying != null ? null : () => apple != null ? _buyApple(pkg, apple) : _buy(pkg),
                 // A clear «شراء» button with the price under it: a bare price pill didn't read as the place to tap
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.navy,
@@ -533,10 +645,12 @@ String ltrIsolate(String v) => '${String.fromCharCode(0x2066)}$v${String.fromCha
 
 /// The package with the lowest price per credit («أقل سعر للرصيد»): a tie goes to a package that isn't the popular
 /// one, then to the larger. Null when there is nothing to compare (fewer than two packages, or one rate for all).
-String? lowestRatePackageId(List<CreditPackage> packages) {
-  final priced = packages.where((p) => p.credits > 0 && p.price > 0).toList();
+/// [priceOf] reads another price than the package's own (the App Store's).
+String? lowestRatePackageId(List<CreditPackage> packages, {double Function(CreditPackage p)? priceOf}) {
+  final price = priceOf ?? (p) => p.price;
+  final priced = packages.where((p) => p.credits > 0 && price(p) > 0).toList();
   if (priced.length < 2) return null;
-  double rate(CreditPackage p) => p.price / p.credits;
+  double rate(CreditPackage p) => price(p) / p.credits;
   // Compared in thousandths, so 4/20 and 2/10 are one rate
   int key(CreditPackage p) => (rate(p) * 1000).round();
   final best = priced.map(key).reduce((a, b) => a < b ? a : b);

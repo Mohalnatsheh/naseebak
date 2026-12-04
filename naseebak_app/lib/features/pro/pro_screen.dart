@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:in_app_purchase/in_app_purchase.dart' show ProductDetails;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/analytics/analytics.dart';
@@ -10,6 +11,7 @@ import '../../core/auth/auth_controller.dart';
 import '../../core/network/api_exception.dart';
 import '../../shared/widgets/common.dart';
 import '../home/counts.dart';
+import '../store/apple_store.dart';
 import 'pro_repository.dart';
 import 'pro_section.dart';
 
@@ -20,6 +22,10 @@ import 'pro_section.dart';
 /// A checkout opens in the phone's browser (https only). Back in the app, `/api/pro` and the counts are re-read every
 /// [pollInterval] for up to [pollWindow]: Pro on → a success snack, otherwise a neutral line (the webhook may land a
 /// bit later).
+///
+/// With Apple purchases on ([appleIapProvider], the gated iPhone) the plans are the App Store's: Apple's price (a plan
+/// Apple doesn't sell is not offered), «اشترك الآن» opens Apple's sheet and its outcome comes from
+/// [AppleStore.events]; «استعادة المشتريات» asks StoreKit again. No Stripe page or polling then.
 class ProScreen extends ConsumerStatefulWidget {
   const ProScreen({
     super.key,
@@ -63,10 +69,14 @@ class _ProScreenState extends ConsumerState<ProScreen> with WidgetsBindingObserv
   ProReturn? _return;
   ProviderSubscription<ProReturn?>? _returns;
 
+  StreamSubscription<AppleStoreEvent>? _appleEvents;
+  bool _restoring = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _appleEvents = ref.read(appleStoreProvider).events.listen(_onAppleEvent);
     // The app payments switch may have changed since `me` was read
     ref.read(authControllerProvider.notifier).refreshMe();
     // Only a state read before this screen can be stale (otherwise this screen's own first read is fresh). After the
@@ -92,6 +102,7 @@ class _ProScreenState extends ConsumerState<ProScreen> with WidgetsBindingObserv
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _appleEvents?.cancel();
     _returns?.close();
     _pollRun++;
     super.dispose();
@@ -121,8 +132,56 @@ class _ProScreenState extends ConsumerState<ProScreen> with WidgetsBindingObserv
     showSnack(context, proCheckoutCancelledText);
   }
 
+  /// The App Store products of [s]'s plans, as [build] watches them
+  AsyncValue<Map<String, ProductDetails>> _appleProducts(MyProState s) =>
+      ref.watch(appleProductsProvider(appleProductsKey(s.offers.map((o) => o.appleProductId))));
+
+  /// «اشترك الآن» with Apple purchases on: Apple's sheet for the plan's product; the outcome comes on the store's events
+  Future<void> _subscribeApple(ProOffer offer) async {
+    final s = ref.read(proStateProvider).valueOrNull;
+    final key = appleProductsKey(s?.offers.map((o) => o.appleProductId) ?? const []);
+    final product = ref.read(appleProductsProvider(key)).valueOrNull?[offer.appleProductId];
+    if (product == null || _subscribing) return;
+    setState(() => _subscribing = true);
+    ref.read(analyticsProvider).checkoutStarted('pro_${offer.id}');
+    try {
+      await ref.read(appleStoreProvider).buy(product, consumable: false);
+    } finally {
+      if (mounted) setState(() => _subscribing = false);
+    }
+  }
+
+  /// A Pro subscription's outcome from Apple, while this screen is the one on top. Credit packs are left to the credits
+  /// screen; a closed sheet or a subscription the account already has needs no line.
+  void _onAppleEvent(AppleStoreEvent e) {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    switch (e) {
+      case Applied(:final productId) when isAppleProProduct(productId):
+        showSnack(context, 'تم تفعيل عضوية Pro في حسابك.');
+      case Pending():
+        showSnack(context, applePendingMessage);
+      case NotApplied(:final message) || Failed(:final message):
+        showSnack(context, message);
+      case Applied() || Already() || Cancelled():
+        break;
+    }
+  }
+
+  /// «استعادة المشتريات»: StoreKit sends the member's subscriptions again (each comes as an event); none → a line
+  Future<void> _restore() async {
+    if (_restoring) return;
+    setState(() => _restoring = true);
+    try {
+      final restored = await ref.read(appleStoreProvider).restore();
+      if (mounted && restored == 0) showSnack(context, appleNothingToRestoreMessage);
+    } finally {
+      if (mounted) setState(() => _restoring = false);
+    }
+  }
+
   /// «اشترك الآن»: a Pro checkout opened in the browser (https only); the return to the app is polled ([_poll])
   Future<void> _subscribe(ProOffer offer) async {
+    if (ref.read(appleIapProvider)) return _subscribeApple(offer);
     if (_subscribing) return;
     setState(() => _subscribing = true);
     try {
@@ -216,6 +275,7 @@ class _ProScreenState extends ConsumerState<ProScreen> with WidgetsBindingObserv
   @override
   Widget build(BuildContext context) {
     final payments = ref.watch(appPaymentsProvider);
+    final apple = ref.watch(appleIapProvider);
     final me = ref.watch(authControllerProvider).me;
     // No request at all where payments are hidden (test and review accounts)
     final pro = payments ? ref.watch(proStateProvider) : null;
@@ -238,21 +298,48 @@ class _ProScreenState extends ConsumerState<ProScreen> with WidgetsBindingObserv
                   : RefreshIndicator(
                       onRefresh: () async {
                         ref.invalidate(proStateProvider);
+                        if (apple) ref.invalidate(appleProductsProvider);
                         await ref.read(authControllerProvider.notifier).refreshMe();
                       },
-                      child: ListView(
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          ProSection(
-                            state: s,
-                            female: me?.isFemale ?? false,
-                            subscribing: _subscribing,
-                            onSubscribe: _subscribe,
-                          ),
-                        ],
-                      ),
+                      child: apple && !s.isPro
+                          ? _appleProducts(s).when(
+                              loading: () => const Center(child: CircularProgressIndicator()),
+                              error: (e, _) =>
+                                  ErrorView(error: e, onRetry: () => ref.invalidate(appleProductsProvider)),
+                              data: (byId) => _content(s, female: me?.isFemale ?? false, apple: true, applePrices: {
+                                for (final o in s.offers)
+                                  if (byId[o.appleProductId] case final product?) o.id: product.price,
+                              }),
+                            )
+                          : _content(s, female: me?.isFemale ?? false, apple: apple),
                     ),
             ),
     );
   }
+
+  Widget _content(MyProState s, {required bool female, required bool apple, Map<String, String>? applePrices}) =>
+      ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          ProSection(
+            state: s,
+            female: female,
+            subscribing: _subscribing,
+            onSubscribe: _subscribe,
+            applePrices: applePrices,
+          ),
+          if (apple) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton(
+                key: const Key('apple-restore'),
+                onPressed: _restoring ? null : _restore,
+                child: _restoring
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text(appleRestoreLabel),
+              ),
+            ),
+          ],
+        ],
+      );
 }

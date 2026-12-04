@@ -1,8 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart' show SK2PurchaseDetails;
 import 'package:naseebak_app/core/storage/token_store.dart';
 import 'package:naseebak_app/features/auth/me.dart';
 import 'package:naseebak_app/features/credits/credits_repository.dart';
@@ -10,53 +9,9 @@ import 'package:naseebak_app/features/pro/pro_repository.dart';
 import 'package:naseebak_app/features/store/apple_store.dart';
 
 import 'helpers/fake_api.dart';
+import 'helpers/fake_store_kit.dart';
 
 const accountToken = '3f2c1a9e-8b7d-4c6e-9f1a-2b3c4d5e6f70';
-
-/// StoreKit stand-in: the test pushes purchases and reads what the store was asked to do
-class FakeStoreKit implements StoreKitClient {
-  final updates = StreamController<List<PurchaseDetails>>.broadcast();
-  final completed = <PurchaseDetails>[];
-  final bought = <({PurchaseParam param, bool consumable})>[];
-  var restores = 0;
-  Map<String, ProductDetails> catalog = {};
-
-  @override
-  Stream<List<PurchaseDetails>> get purchaseStream => updates.stream;
-
-  @override
-  Future<ProductDetailsResponse> queryProductDetails(Set<String> ids) async => ProductDetailsResponse(
-        productDetails: [for (final id in ids) ?catalog[id]],
-        notFoundIDs: ids.where((id) => !catalog.containsKey(id)).toList(),
-      );
-
-  @override
-  Future<bool> buyConsumable({required PurchaseParam purchaseParam}) async {
-    bought.add((param: purchaseParam, consumable: true));
-    return true;
-  }
-
-  @override
-  Future<bool> buyNonConsumable({required PurchaseParam purchaseParam}) async {
-    bought.add((param: purchaseParam, consumable: false));
-    return true;
-  }
-
-  @override
-  Future<void> completePurchase(PurchaseDetails purchase) async => completed.add(purchase);
-
-  @override
-  Future<void> restorePurchases() async => restores++;
-}
-
-ProductDetails product(String id) => ProductDetails(
-      id: id,
-      title: id,
-      description: '',
-      price: '0.99 US\$',
-      rawPrice: 0.99,
-      currencyCode: 'USD',
-    );
 
 PurchaseDetails purchase(PurchaseStatus status, {String id = '2000000001', String productId = 'com.naseebak.credits.10'}) =>
     PurchaseDetails(
@@ -101,6 +56,19 @@ Future<Harness> signedIn({FakeResponse? answer, bool appleIap = true, bool iOS =
   addTearDown(container.dispose);
   await settled(container);
   return Harness(container, adapter, storeKit);
+}
+
+/// A store on [h]'s StoreKit with a 20 ms restore window, restoring
+Future<int?> restoreQuickly(Harness h) {
+  final store = AppleStore(
+    client: h.storeKit,
+    postTransaction: (jws) async => const AppleTransactionResult(status: 'already'),
+    accountToken: () => accountToken,
+    onApplied: () {},
+    restoreWindow: const Duration(milliseconds: 20),
+  )..start();
+  addTearDown(store.dispose);
+  return store.restore();
 }
 
 /// Lets the post and the follow-up reads finish
@@ -231,6 +199,64 @@ void main() {
       });
     }
 
+    for (final body in [
+      <String, dynamic>{'status': 'granted'},
+      <String, dynamic>{},
+    ]) {
+      test('200 with an unknown status ($body): kept unfinished, Failed', () async {
+        final h = await signedIn(answer: FakeResponse(200, body));
+        final events = <AppleStoreEvent>[];
+        h.store.events.listen(events.add);
+        h.store.start();
+
+        h.storeKit.updates.add([purchase(PurchaseStatus.purchased)]);
+        await drain();
+
+        expect(h.storeKit.completed, isEmpty);
+        expect(events.single, isA<Failed>());
+      });
+    }
+
+    SK2PurchaseDetails sk2(String? token) => SK2PurchaseDetails(
+          productID: 'com.naseebak.pro.monthly',
+          purchaseID: '2000000009',
+          verificationData: PurchaseVerificationData(
+            localVerificationData: '{}',
+            serverVerificationData: 'jws-2000000009',
+            source: 'app_store',
+          ),
+          transactionDate: '1764806400000',
+          status: PurchaseStatus.purchased,
+          appAccountToken: token,
+        );
+
+    test('a transaction bought for another account is not posted, left unfinished, and says so', () async {
+      final h = await signedIn(answer: const FakeResponse(200, {'status': 'applied'}));
+      final events = <AppleStoreEvent>[];
+      h.store.events.listen(events.add);
+      h.store.start();
+
+      h.storeKit.updates.add([sk2('11111111-2222-4333-8444-555555555555')]);
+      await drain();
+
+      expect(h.adapter.to('POST', '/api/payments/apple/transactions'), isEmpty);
+      expect(h.storeKit.completed, isEmpty);
+      expect(events.single, isA<NotApplied>().having((e) => e.message, 'message', appleOtherAccountMessage));
+    });
+
+    test('the member\'s own token (StoreKit upper case) or no token: posted as usual', () async {
+      final h = await signedIn(answer: const FakeResponse(200, {'status': 'applied'}));
+      h.store.start();
+
+      h.storeKit.updates.add([sk2(accountToken.toUpperCase())]);
+      await drain();
+      h.storeKit.updates.add([sk2(null)]);
+      await drain();
+
+      expect(h.adapter.to('POST', '/api/payments/apple/transactions'), hasLength(2));
+      expect(h.storeKit.completed, hasLength(2));
+    });
+
     test('network failure: kept unfinished', () async {
       final h = await signedIn(answer: const FakeResponse.network());
       h.store.start();
@@ -297,10 +323,19 @@ void main() {
       expect(found.keys, ['com.naseebak.credits.10']);
     });
 
-    test('restore asks StoreKit', () async {
+    test('restore asks StoreKit and answers 0 when nothing came back', () async {
       final h = await signedIn();
-      await h.store.restore();
+      final restored = await restoreQuickly(h);
       expect(h.storeKit.restores, 1);
+      expect(restored, 0);
+    });
+
+    test('restore counts the transactions StoreKit gave back', () async {
+      final h = await signedIn();
+      h.storeKit.onRestore = () => h.storeKit.updates.add([
+            purchase(PurchaseStatus.restored, productId: 'com.naseebak.pro.monthly'),
+          ]);
+      expect(await restoreQuickly(h), 1);
     });
   });
 }

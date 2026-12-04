@@ -10,6 +10,7 @@ import '../../shared/widgets/common.dart';
 import '../home/counts.dart';
 import '../home/gendered_copy.dart';
 import '../credits/sale_offer_banner.dart';
+import '../store/apple_store.dart';
 import 'pro_repository.dart';
 
 /// Plan order on the selector (weekly first = on the right in RTL), like the website's `PRO_PLAN_IDS`
@@ -105,6 +106,7 @@ class ProSection extends StatelessWidget {
     required this.female,
     required this.subscribing,
     required this.onSubscribe,
+    this.applePrices,
   });
 
   final MyProState state;
@@ -112,9 +114,15 @@ class ProSection extends StatelessWidget {
   final bool subscribing;
   final void Function(ProOffer offer) onSubscribe;
 
+  /// Plans sold by the App Store (Apple purchases on): Apple's price by plan id. Only these plans are offered, with no
+  /// sale offer (Apple purchases never get its gift). Null: Stripe's plans as the server sends them.
+  final Map<String, String>? applePrices;
+
   @override
   Widget build(BuildContext context) {
-    final showChooser = !state.isPro && state.offers.isNotEmpty;
+    final apple = applePrices;
+    final offers = apple == null ? state.offers : state.offers.where((o) => apple.containsKey(o.id)).toList();
+    final showChooser = !state.isPro && offers.isNotEmpty;
     return Column(
       key: const Key('pro-section'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -134,7 +142,7 @@ class ProSection extends StatelessWidget {
             Expanded(
               // The title is the screen's own (AppBar «عضوية Pro»)
               child: Text(
-                state.isPro ? proActiveText : proPitch(state.offers),
+                state.isPro ? proActiveText : proPitch(offers),
                 style: AppText.label.copyWith(color: AppColors.ink, fontWeight: FontWeight.w600),
               ),
             ),
@@ -145,21 +153,22 @@ class ProSection extends StatelessWidget {
           MyProCard(state: state, female: female)
         else if (showChooser) ...[
           // Sale offer: only to someone who can start a plan (the gift comes with the first payment), like the website
-          if (state.canBuy && state.offer != null) ...[
+          if (apple == null && state.canBuy && state.offer != null) ...[
             SaleOfferBanner(offer: state.offer!, pro: true),
             const SizedBox(height: 12),
           ],
           ProPlansCard(
-            offers: state.offers,
+            offers: offers,
             canBuy: state.canBuy,
             chatDelete: state.chatDelete,
             female: female,
             busy: subscribing,
             onSubscribe: onSubscribe,
+            applePrices: apple,
           ),
           const SizedBox(height: 8),
           Text(
-            proFootnote(state.offers),
+            proFootnote(offers),
             key: const Key('pro-footnote'),
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(color: AppColors.muted),
@@ -181,10 +190,14 @@ class ProPlansCard extends StatefulWidget {
     required this.busy,
     required this.onSubscribe,
     this.chatDelete = false,
+    this.applePrices,
   });
 
   final List<ProOffer> offers;
   final bool canBuy;
+
+  /// The App Store's price by plan id (Apple purchases on): shown instead of Stripe's, with no dollar line or gift
+  final Map<String, String>? applePrices;
 
   /// List «حذف الرسائل ومسح المحادثة» (server `chatDelete`)
   final bool chatDelete;
@@ -223,7 +236,8 @@ class _ProPlansCardState extends State<ProPlansCard> {
       (o) => o.id == _picked,
       orElse: () => sorted.firstWhere((o) => o.id == 'monthly', orElse: () => sorted.first),
     );
-    final price = '${formatAmount(offer.price)} ${_currencySymbol(offer.currency)}';
+    final apple = widget.applePrices;
+    final price = apple?[offer.id] ?? '${formatAmount(offer.price)} ${_currencySymbol(offer.currency)}';
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -295,7 +309,9 @@ class _ProPlansCardState extends State<ProPlansCard> {
                             ],
                           ),
                           // Already in dollars (Lebanon): no second «… بالدولار» line
-                          if (offer.chargeCurrency.toLowerCase() == 'usd' && offer.currency.toUpperCase() != 'USD')
+                          if (apple == null &&
+                              offer.chargeCurrency.toLowerCase() == 'usd' &&
+                              offer.currency.toUpperCase() != 'USD')
                             Text(
                               '${forViewer(widget.female, 'تدفع', 'تدفعين')} ${_ltr('${(offer.chargeAmount / 100).toStringAsFixed(2)}\$')} بالدولار',
                               style: AppText.caption.copyWith(
@@ -317,7 +333,7 @@ class _ProPlansCardState extends State<ProPlansCard> {
                     color: AppColors.goldText,
                     text: proCreditsLine(offer),
                     strong: true,
-                    gift: offer.bonusCredits > 0 ? '+${offer.bonusCredits} هدية مع أول دفعة' : null,
+                    gift: apple == null && offer.bonusCredits > 0 ? '+${offer.bonusCredits} هدية مع أول دفعة' : null,
                   ),
                 for (final f in proFeatureLabels(chatDelete: widget.chatDelete))
                   _FeatureLine(icon: Icons.check_circle_outline_rounded, color: AppColors.navy, text: f),
@@ -452,7 +468,9 @@ class _FeatureLine extends StatelessWidget {
 }
 
 /// «اشتراكي»: the member's Pro subscription, its renewal or end date, and cancel / resume. Cancelling stops the
-/// renewal only and never refunds (refunds are made by an admin).
+/// renewal only and never refunds (refunds are made by an admin). A subscription bought from Apple (`store` "apple")
+/// is cancelled or resumed only in Apple's settings: a link there instead of the buttons (the server refuses them
+/// with `APPLE_MANAGED`).
 class MyProCard extends ConsumerStatefulWidget {
   const MyProCard({super.key, required this.state, required this.female});
   final MyProState state;
@@ -619,8 +637,18 @@ class _MyProCardState extends ConsumerState<MyProCard> {
                 for (final f in proFeatureLabels(chatDelete: widget.state.chatDelete))
                   _FeatureLine(icon: Icons.check_circle_outline_rounded, color: AppColors.navy, text: f),
                 const SizedBox(height: 12),
+                if (s.store == 'apple')
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      key: const Key('pro-manage-apple'),
+                      onPressed: () => ref.read(openExternalUrlProvider)(appleSubscriptionsUrl),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                      label: const Text(appleManageLabel),
+                    ),
+                  )
                 // Paused: resume is refused until reactivation, so no button (the line above says when)
-                if (!(paused && s.cancelAtPeriodEnd))
+                else if (!(paused && s.cancelAtPeriodEnd))
                 SizedBox(
                   height: 48,
                   child: s.cancelAtPeriodEnd

@@ -4,6 +4,8 @@ import 'dart:io' show Platform;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart' show SK2PurchaseDetails;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/auth_controller.dart';
 import '../../core/network/api_exception.dart';
@@ -13,6 +15,23 @@ import '../pro/pro_repository.dart';
 
 /// Shown when the server keeps a paid transaction off the account and sends no line of its own
 const appleNotAppliedMessage = 'لم نتمكن من إضافة هذا الشراء إلى حسابك. يمكنك طلب استرداد المبلغ من Apple.';
+
+/// A transaction bought for another Naseebak account (its appAccountToken is not the signed-in member's)
+const appleOtherAccountMessage = 'هذا الاشتراك مرتبط بحساب آخر في نصيبك.';
+
+/// A purchase waiting for approval (Ask to Buy)
+const applePendingMessage = 'الشراء بانتظار الموافقة.';
+
+/// «استعادة المشتريات» on the Pro screen, and its line when StoreKit gave nothing back
+const appleRestoreLabel = 'استعادة المشتريات';
+const appleNothingToRestoreMessage = 'لا توجد مشتريات لاستعادتها.';
+
+/// An Apple Pro is cancelled or resumed in Apple's settings, never in the app
+const appleManageLabel = 'إدارة الاشتراك من إعدادات Apple';
+final appleSubscriptionsUrl = Uri.parse('https://apps.apple.com/account/subscriptions');
+
+/// A Pro subscription product (`com.naseebak.pro.*`), not a credit pack
+bool isAppleProProduct(String productId) => productId.startsWith('com.naseebak.pro.');
 
 /// What became of a purchase, for the screen that started it (and any screen showing the balance or Pro)
 sealed class AppleStoreEvent {
@@ -98,6 +117,7 @@ class AppleStore {
     required Future<AppleTransactionResult> Function(String jws) postTransaction,
     required String? Function() accountToken,
     required void Function() onApplied,
+    this.restoreWindow = const Duration(seconds: 3),
   })  : _client = client,
         _post = postTransaction,
         _accountToken = accountToken,
@@ -107,6 +127,12 @@ class AppleStore {
   final Future<AppleTransactionResult> Function(String jws) _post;
   final String? Function() _accountToken;
   final void Function() _onApplied;
+
+  /// How long [restore] waits, after StoreKit's restore call returns, for the restored transactions to arrive
+  final Duration restoreWindow;
+
+  /// Restored transactions delivered so far (counted by [restore])
+  int _restored = 0;
 
   final _events = StreamController<AppleStoreEvent>.broadcast();
   StreamSubscription<List<PurchaseDetails>>? _purchases;
@@ -122,6 +148,7 @@ class AppleStore {
     _purchases ??= _client.purchaseStream.listen(
       (list) {
         for (final p in list) {
+          if (p.status == PurchaseStatus.restored) _restored++;
           unawaited(_handle(p));
         }
       },
@@ -161,14 +188,19 @@ class AppleStore {
     }
   }
 
-  /// Asks StoreKit for the member's current subscriptions again; they come on the purchase stream as restored.
-  /// Consumables are never restored by Apple.
-  Future<void> restore() async {
+  /// Asks StoreKit for the member's current subscriptions again; they come on the purchase stream as restored (and
+  /// their outcome on [events]). Consumables are never restored by Apple. Answers how many transactions came back
+  /// within [restoreWindow] (0: nothing to restore), or null when StoreKit failed (a [Failed] event says so).
+  Future<int?> restore() async {
+    final before = _restored;
     try {
       await _client.restorePurchases();
     } on PlatformException {
       _emit(const Failed(ApiException.genericMessage));
+      return null;
     }
+    await Future<void>.delayed(restoreWindow);
+    return _restored - before;
   }
 
   Future<void> _handle(PurchaseDetails p) async {
@@ -188,6 +220,12 @@ class AppleStore {
   }
 
   Future<void> _deliver(PurchaseDetails p) async {
+    // Bought for another member signed in on this phone: never posted here (it would land on the wrong account) and
+    // left unfinished, so it reaches the right account when that member signs in
+    if (_otherAccount(p)) {
+      _emit(const NotApplied(appleOtherAccountMessage));
+      return;
+    }
     final jws = p.verificationData.serverVerificationData;
     final key = p.purchaseID ?? jws;
     if (!_posting.add(key)) return;
@@ -201,17 +239,32 @@ class AppleStore {
     } finally {
       _posting.remove(key);
     }
-    await _finishQuietly(p);
     switch (result.status) {
       case 'applied':
+        await _finishQuietly(p);
         _emit(Applied(p.productID));
         _onApplied();
       case 'already':
+        await _finishQuietly(p);
         _emit(Already(p.productID));
         _onApplied();
-      default:
+      case 'not_applied':
+        await _finishQuietly(p);
         _emit(NotApplied(result.message ?? appleNotAppliedMessage));
+      default:
+        // A 200 this app doesn't know: not an answer it may finish on, so StoreKit delivers it again
+        _emit(const Failed(ApiException.genericMessage));
     }
+  }
+
+  /// The transaction carries an appAccountToken (StoreKit 2) that is not the signed-in member's. UUIDs compare
+  /// case-insensitively (StoreKit sends them upper case). No token on either side: the server decides.
+  bool _otherAccount(PurchaseDetails p) {
+    if (p is! SK2PurchaseDetails) return false;
+    final theirs = p.appAccountToken;
+    final mine = _accountToken();
+    if (theirs == null || theirs.isEmpty || mine == null || mine.isEmpty) return false;
+    return theirs.toLowerCase() != mine.toLowerCase();
   }
 
   /// Finishes a transaction StoreKit still holds open; a failure leaves it to come back, which the server answers
@@ -227,6 +280,22 @@ class AppleStore {
     if (!_events.isClosed) _events.add(e);
   }
 }
+
+/// Opens a page outside the app (Apple's subscription settings); overridden in tests
+final openExternalUrlProvider = Provider<Future<bool> Function(Uri url)>(
+  (ref) => (url) => launchUrl(url, mode: LaunchMode.externalApplication).catchError((_) => false),
+);
+
+/// The App Store's details of [ids] (comma-separated and sorted, see [appleProductsKey]), by product id; a product
+/// the App Store doesn't know is missing from it
+final appleProductsProvider = FutureProvider.autoDispose.family<Map<String, ProductDetails>, String>((ref, ids) async {
+  final set = ids.split(',').where((id) => id.isNotEmpty).toSet();
+  if (set.isEmpty) return const {};
+  return ref.watch(appleStoreProvider).products(set);
+});
+
+/// The key of [appleProductsProvider] for these product ids (nulls skipped)
+String appleProductsKey(Iterable<String?> ids) => (ids.whereType<String>().toSet().toList()..sort()).join(',');
 
 /// Overridden in tests
 final isIOSProvider = Provider<bool>((ref) => Platform.isIOS);

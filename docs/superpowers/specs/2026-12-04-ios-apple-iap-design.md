@@ -127,7 +127,9 @@ Owner asked for a recommendation and took A (2026-12-04).
   (`User.appleAccountToken`, created on first need). The server requires it to match the caller. An Apple
   subscription stays with the account it was bought on; a restore on another account gets `not_applied` with the line
   «هذا الاشتراك مرتبط بحساب آخر في نصيبك.». Notifications find the member by `appleOriginalTransactionId`, else by
-  `appAccountToken`; so a `SUBSCRIBED` notice arriving before the app's post can create the subscription.
+  `appAccountToken`; so a `SUBSCRIBED` notice arriving before the app's post can create the subscription. The token is
+  compared without regard to case. An `OTHER_ACCOUNT` refusal (like `NO_MEMBER`) is alerted but never recorded against
+  the transaction id, so the owner's later post or Apple's notification still applies it (final review, 2026-12-04).
 - **Plan switch.** An upgrade (Apple: new transaction at once) grants the new plan's credits immediately and restarts
   the yearly drip; the old period's credits are kept (Apple's prorated refund of an upgrade is not a `REFUND`
   notification). A downgrade applies at the next renewal (`DID_CHANGE_RENEWAL_PREF` only stores it).

@@ -156,20 +156,44 @@ describe("applyAppleTransaction: credit packs", () => {
 });
 
 describe("applyAppleTransaction: refusals", () => {
-  it("another account's token: not applied (OTHER_ACCOUNT), recorded once with one alert", async () => {
+  it("another account's token: not applied (OTHER_ACCOUNT) with an alert, never recorded against the transaction", async () => {
     const t = tx({ appAccountToken: "other-token" });
     expect(await applyAppleTransaction(t, { userId: "u1" })).toEqual({ status: "not_applied", reason: "OTHER_ACCOUNT" });
     expect(user().matchCredits).toBe(0);
     expect(user("u2").matchCredits).toBe(0);
-    expect(s().payments).toEqual([
-      expect.objectContaining({ userId: "u1", provider: "APPLE", status: "FAILED", failureReason: "APPLE_NOT_APPLIED:OTHER_ACCOUNT", appleTransactionId: "1000", amount: 7.99, currency: "USD" }),
-    ]);
+    expect(s().payments).toHaveLength(0);
     expect(alertMock.sendAdminAlert).toHaveBeenCalledTimes(1);
+    expect(alertMock.sendAdminAlert).toHaveBeenCalledWith(expect.any(String), expect.stringContaining("OTHER_ACCOUNT"), { userId: "u1" });
 
-    // A repeat answers the same, with no second row or alert
+    // A repeat by the wrong account is refused again (and alerted again), still with no row
     expect(await applyAppleTransaction(t, { userId: "u1" })).toEqual({ status: "not_applied", reason: "OTHER_ACCOUNT" });
-    expect(s().payments).toHaveLength(1);
-    expect(alertMock.sendAdminAlert).toHaveBeenCalledTimes(1);
+    expect(s().payments).toHaveLength(0);
+  });
+
+  it("the wrong account posts first (OTHER_ACCOUNT), then the owner's post applies it", async () => {
+    // u1 bought it (u1's token); u2, signed in on the same iPhone, posts it first
+    expect(await applyAppleTransaction(tx(), { userId: "u2" })).toEqual({ status: "not_applied", reason: "OTHER_ACCOUNT" });
+    expect(s().payments).toHaveLength(0);
+    expect(await applyAppleTransaction(tx(), { userId: "u1" })).toEqual({ status: "applied" });
+    expect(user().matchCredits).toBe(25);
+    expect(user("u2").matchCredits).toBe(0);
+    expect(s().payments).toEqual([expect.objectContaining({ userId: "u1", status: "COMPLETED", appleTransactionId: "1000" })]);
+  });
+
+  it("the wrong account posts first, then Apple's notification (no caller) applies it to the token's owner", async () => {
+    expect(await applyAppleTransaction(tx(), { userId: "u2" })).toMatchObject({ reason: "OTHER_ACCOUNT" });
+    expect(await applyAppleTransaction(tx())).toEqual({ status: "applied" });
+    expect(user().matchCredits).toBe(25);
+  });
+
+  it("compares appAccountToken without regard to case", async () => {
+    // Our tokens are stored lowercase; an upper-case token is the same member's (the caller's and the notification's)
+    expect(await applyAppleTransaction(tx({ appAccountToken: TOKEN.toUpperCase() }), { userId: "u1" })).toEqual({ status: "applied" });
+    expect(await applyAppleTransaction(tx({ transactionId: "1001", appAccountToken: TOKEN.toUpperCase() }))).toEqual({ status: "applied" });
+    expect(user().matchCredits).toBe(50);
+    expect(s().payments.map((p) => p.userId)).toEqual(["u1", "u1"]);
+    // Another account's token in upper case is still another account's
+    expect(await applyAppleTransaction(tx({ transactionId: "1002", appAccountToken: "OTHER-TOKEN" }), { userId: "u1" })).toMatchObject({ reason: "OTHER_ACCOUNT" });
   });
 
   it("an unknown token is another account's too", async () => {

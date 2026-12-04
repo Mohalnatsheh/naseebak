@@ -7,6 +7,9 @@
  * - Pro writes for one Apple subscription run under a Postgres advisory lock on its original transaction id.
  * - A transaction Apple charged that we refuse is recorded once as a FAILED payment (`APPLE_NOT_APPLIED:<reason>`),
  *   with an admin alert; the member is told to ask Apple for a refund. A repeat answers the same refusal.
+ *   NO_MEMBER and OTHER_ACCOUNT are never recorded (alert only): they depend on who posts, so the right member's later
+ *   post (or Apple's notification) must still apply the transaction.
+ * - appAccountToken is compared without regard to case (we store lowercase UUIDs; Apple may send upper case).
  * Sale offers never add bonus credits to an Apple purchase (spec non-goal).
  */
 import type { Prisma, ProPlan, ProSubscription } from "@prisma/client";
@@ -32,6 +35,9 @@ export type AppleApplyResult = { status: "applied" | "already" | "not_applied"; 
 
 const NOT_APPLIED = "APPLE_NOT_APPLIED:";
 const REASONS: readonly AppleNotAppliedReason[] = ["OTHER_ACCOUNT", "ALREADY_PRO", "NOT_GATED", "NOT_SOLD", "NO_MEMBER", "REVOKED"];
+
+/** An appAccountToken as we store it (lowercase), or null */
+const tokenOf = (t: string | null | undefined) => (t ? t.toLowerCase() : null);
 
 type Member = { id: string; phone: string | null; country: string | null; appleAccountToken: string | null };
 const MEMBER_SELECT = { id: true, phone: true, country: true, appleAccountToken: true } as const;
@@ -90,8 +96,9 @@ function grantForTransaction(tx: AppleTx, step: { subId: string; paymentId: stri
 /** The caller; else the member Apple's token names; else the owner of the Apple subscription */
 async function findMember(tx: AppleTx, userId: string | undefined, subOwner: string | null | undefined): Promise<Member | null> {
   if (userId) return db.user.findUnique({ where: { id: userId }, select: MEMBER_SELECT });
-  if (tx.appAccountToken) {
-    const byToken = await db.user.findUnique({ where: { appleAccountToken: tx.appAccountToken }, select: MEMBER_SELECT });
+  const token = tokenOf(tx.appAccountToken);
+  if (token) {
+    const byToken = await db.user.findUnique({ where: { appleAccountToken: token }, select: MEMBER_SELECT });
     if (byToken) return byToken;
   }
   return subOwner ? db.user.findUnique({ where: { id: subOwner }, select: MEMBER_SELECT }) : null;
@@ -107,9 +114,12 @@ function gated(phone: string | null, environment: AppleTx["environment"]): boole
   return !!phone && (list === "*" ? isTestPhone(phone) : list.includes(phone));
 }
 
+/** Refusals never written against the transaction id: a later post by the right member must still apply it */
+const UNRECORDED: readonly AppleNotAppliedReason[] = ["NO_MEMBER", "OTHER_ACCOUNT"];
+
 /**
  * Records a refused transaction once (FAILED, with Apple's price when sent) and alerts the admins the first time.
- * NO_MEMBER is never recorded (alert only): a later post by the real member must still apply it.
+ * NO_MEMBER and OTHER_ACCOUNT are never recorded (an alert each time): they say who posted, not what was bought.
  */
 async function refuse(
   tx: AppleTx,
@@ -117,7 +127,7 @@ async function refuse(
   reason: AppleNotAppliedReason,
   what: { type: "PACKAGE" | "SUBSCRIPTION"; planName: string | null },
 ): Promise<AppleApplyResult> {
-  if (reason !== "NO_MEMBER") {
+  if (!UNRECORDED.includes(reason)) {
     try {
       await db.payment.create({
         data: {
@@ -166,7 +176,8 @@ export async function applyAppleTransaction(tx: AppleTx, opts: { userId?: string
   if (tx.revocationDate) return refuse(tx, member, "REVOKED", what);
   // The app always passes the member's own token: another one is another account's purchase (one Apple ID, two
   // accounts), and an Apple subscription stays with the account it was bought on
-  if ((tx.appAccountToken && tx.appAccountToken !== member.appleAccountToken) || (sub && sub.userId !== member.id)) {
+  const token = tokenOf(tx.appAccountToken);
+  if ((token && token !== tokenOf(member.appleAccountToken)) || (sub && sub.userId !== member.id)) {
     return refuse(tx, member, "OTHER_ACCOUNT", what);
   }
   if (!gated(member.phone, tx.environment)) return refuse(tx, member, "NOT_GATED", what);

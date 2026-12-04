@@ -273,6 +273,38 @@ describe("handleAppleNotification: refunds", () => {
 });
 
 describe("handleAppleNotification: other types", () => {
+  it.each(["REFUND_REVERSED", "RENEWAL_EXTENDED", "REVOKE"])("%s alerts the admins with the type, transaction and member, and answers ok", async (type) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    addAppleSub();
+    addApplePayment("pay1", "2000");
+    expect(await handleAppleNotification(note(type))).toBe("ok");
+    expect(alertMock.sendAdminAlert).toHaveBeenCalledTimes(1);
+    const [title, body, opts] = alertMock.sendAdminAlert.mock.calls[0] as unknown as [string, string, { userId: string | null }];
+    expect(title).toContain(type);
+    expect(body).toContain(type);
+    expect(body).toContain("2000");
+    expect(body).toContain("u1");
+    expect(opts).toEqual({ userId: "u1" });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("[apple]"), type, "2000", "1000", "u1");
+    // Nothing changed automatically
+    expect(s().subs[0]).toMatchObject({ status: "ACTIVE" });
+    expect(s().payments[0]).toMatchObject({ status: "COMPLETED" });
+    expect(refundSpy.applyRefund).not.toHaveBeenCalled();
+  });
+
+  it("an admin-only type finds the member by the Apple Pro row when the transaction was never recorded", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    addAppleSub();
+    expect(await handleAppleNotification(note("RENEWAL_EXTENDED", { tx: tx({ transactionId: "3000" }) }))).toBe("ok");
+    expect(alertMock.sendAdminAlert).toHaveBeenCalledWith(expect.any(String), expect.stringContaining("3000"), { userId: "u1" });
+  });
+
+  it("an admin-only type with no transaction still alerts, with no member", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await handleAppleNotification(note("REVOKE", { tx: null }))).toBe("ok");
+    expect(alertMock.sendAdminAlert).toHaveBeenCalledWith(expect.stringContaining("REVOKE"), expect.stringContaining("none"), { userId: null });
+  });
+
   it("DID_CHANGE_RENEWAL_PREF is ignored (the plan changes on the next DID_RENEW)", async () => {
     addAppleSub();
     const pref = note("DID_CHANGE_RENEWAL_PREF", { subtype: "DOWNGRADE", renewal: { autoRenewStatus: true, autoRenewProductId: "com.naseebak.pro.weekly" } });

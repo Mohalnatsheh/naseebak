@@ -44,7 +44,17 @@ export async function mobileMe(userId: string, platform?: string | null) {
     appPayments: await appPaymentsFor(u.phone, platform),
     /** Apple in-app purchase is used instead of Stripe (iOS app + gated phone); then `appleAccountToken` goes to StoreKit */
     appleIap,
-    ...(appleIap ? { appleAccountToken: await ensureAppleAccountToken(userId) } : {}),
+    ...(appleIap ? await appleTokenField(userId) : {}),
     createdAt: u.createdAt,
   };
+}
+
+/** The member's Apple token for StoreKit; left out (and logged) if it cannot be made, so /me still answers */
+async function appleTokenField(userId: string): Promise<{ appleAccountToken?: string }> {
+  try {
+    return { appleAccountToken: await ensureAppleAccountToken(userId) };
+  } catch (e) {
+    console.error("[apple] account token failed for user", userId, e);
+    return {};
+  }
 }

@@ -4,7 +4,8 @@
  * is found by `appleOriginalTransactionId`. Apple resends a notification until it gets a 2xx, so every handler is safe
  * to run again: the same state is written, and a notice goes out only on the change (or at most once a day).
  * The member sees what a Stripe member sees for the same event (stripe-events: PAST_DUE + failed notice, ENDED + ended
- * notice), with Apple wording where the Stripe one speaks of a card.
+ * notice), with Apple wording where the Stripe one speaks of a card. REFUND_REVERSED, RENEWAL_EXTENDED and REVOKE are
+ * not handled automatically: the admins get an alert to act by hand.
  */
 import type { ProSubscription } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -55,6 +56,10 @@ export async function handleAppleNotification(n: AppleNotification): Promise<App
       return expired(n);
     case "REFUND":
       return refunded(n);
+    case "REFUND_REVERSED":
+    case "RENEWAL_EXTENDED":
+    case "REVOKE":
+      return needsAdmin(n);
     default:
       // DID_CHANGE_RENEWAL_PREF too: a plan switch takes effect with the next DID_RENEW
       return ignored(n, "type not handled");
@@ -144,5 +149,28 @@ async function refunded(n: AppleNotification): Promise<AppleNotificationResult> 
   }
   const result = await applyRefund({ paymentId: payment.id, note: "Refunded by Apple" });
   console.log("[apple] refund:", tx.transactionId, payment.id, result);
+  return "ok";
+}
+
+/**
+ * Rare Apple events we do not act on automatically (a refund reversed, a renewal date extended by Apple, Family Sharing
+ * access revoked): the admins are told (type, transaction, member) to check by hand. Apple gets 200, so no resends.
+ */
+async function needsAdmin(n: AppleNotification): Promise<AppleNotificationResult> {
+  const tx = n.tx;
+  const payment = tx
+    ? await db.payment.findUnique({ where: { appleTransactionId: tx.transactionId }, select: { id: true, userId: true } })
+    : null;
+  const row = tx && !payment?.userId ? await proRowOf(tx) : null;
+  const userId = payment?.userId ?? row?.userId ?? null;
+  const what = `${n.type}${n.subtype ? ` (${n.subtype})` : ""}`;
+  console.warn("[apple] notification needs an admin:", what, tx?.transactionId ?? "", tx?.originalTransactionId ?? "", userId ?? "");
+  await sendAdminAlert(
+    `Apple ${n.type}: check by hand`,
+    `Apple sent ${what} for transaction ${tx?.transactionId ?? "none"} (original ${tx?.originalTransactionId ?? "none"}, ` +
+      `${tx?.productId ?? "no product"}, ${tx?.environment ?? "?"}). Member: ${userId ?? "none found"}` +
+      `${payment ? `, payment ${payment.id}` : ""}. Nothing was changed automatically.`,
+    { userId },
+  );
   return "ok";
 }

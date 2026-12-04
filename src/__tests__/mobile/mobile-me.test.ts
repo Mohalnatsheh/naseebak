@@ -1,9 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextResponse } from "next/server";
 
 const db = vi.hoisted(() => ({
   countrySetting: { findMany: vi.fn() },
-  user: { findUnique: vi.fn() },
+  user: { findUnique: vi.fn(), updateMany: vi.fn() },
 }));
 const auth = vi.hoisted(() => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db }));
@@ -48,6 +48,35 @@ describe("mobileMe: pending deletion", () => {
     expect((await mobileMe("u1"))?.deletion).toEqual({ scheduledFor: scheduledAt });
     db.user.findUnique.mockResolvedValue({ ...user, deletionRequest: { scheduledAt, cancelledAt: new Date() } });
     expect((await mobileMe("u1"))?.deletion).toBeNull();
+  });
+});
+
+describe("mobileMe: Apple account token", () => {
+  beforeEach(() => vi.stubEnv("APPLE_IAP_PHONES", user.phone));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("an Apple member on iOS gets the stored token", async () => {
+    db.user.findUnique.mockResolvedValue({ ...user, appleAccountToken: "6f1c2a7e-0000-4000-8000-000000000001" });
+    expect(await mobileMe("u1", "ios")).toMatchObject({ appleIap: true, appleAccountToken: "6f1c2a7e-0000-4000-8000-000000000001" });
+  });
+
+  it("if the token cannot be made, /me still answers without it and logs [apple]", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    db.user.findUnique.mockResolvedValue({ ...user, appleAccountToken: null });
+    db.user.updateMany.mockRejectedValue(new Error("db down"));
+    const me = await mobileMe("u1", "ios");
+    expect(me).toMatchObject({ id: "u1", appleIap: true, credits: 3 });
+    expect(me).not.toHaveProperty("appleAccountToken");
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("[apple]"), "u1", expect.any(Error));
+
+    const res = await GET(new Request("http://x", { headers: { "x-app-platform": "ios" } }));
+    expect(res.status).toBe(200);
+    const body = (await res.json()).user;
+    expect(body).toMatchObject({ id: "u1", appleIap: true });
+    expect(body).not.toHaveProperty("appleAccountToken");
   });
 });
 

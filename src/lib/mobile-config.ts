@@ -8,6 +8,7 @@
  */
 import { getMaintenanceState, getSetting, setSetting } from "@/lib/settings";
 import { versionPairError } from "@/lib/version-compare";
+import { appleIapFor } from "@/lib/payments/apple/gate";
 import { isTestPhone } from "@/lib/test-accounts";
 import { ARABIC_CHECKOUT_KEY, arabicCheckoutMode } from "@/lib/payments/intent";
 
@@ -87,8 +88,13 @@ export async function appPaymentsEnabled(): Promise<boolean> {
   return (await getSetting(PAYMENTS_KEY)) !== "false";
 }
 
-/** Whether this member may buy in the app: the admin switch, and never for a test account (store review logins) */
-export async function appPaymentsFor(phone: string | null | undefined): Promise<boolean> {
+/**
+ * Whether this member may buy in the app: the admin switch, and never for a test account (store review logins).
+ * The Apple IAP gate comes first: a gated iOS request is allowed even for a test phone (that is how the one
+ * account is tried), and it ignores the Stripe switch.
+ */
+export async function appPaymentsFor(phone: string | null | undefined, platform?: string | null): Promise<boolean> {
+  if (appleIapFor(phone, platform)) return true;
   return !isTestPhone(phone) && (await appPaymentsEnabled());
 }
 

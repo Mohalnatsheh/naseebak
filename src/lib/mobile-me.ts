@@ -3,8 +3,9 @@ import { db } from "@/lib/db";
 import { toCountry } from "@/lib/countries";
 import { getCountrySettings, publicCountry } from "@/lib/countries/settings";
 import { appPaymentsFor } from "@/lib/mobile-config";
+import { appleIapFor, ensureAppleAccountToken } from "@/lib/payments/apple/gate";
 
-export async function mobileMe(userId: string) {
+export async function mobileMe(userId: string, platform?: string | null) {
   const u = await db.user.findUnique({
     where: { id: userId },
     select: {
@@ -24,6 +25,7 @@ export async function mobileMe(userId: string) {
   });
   if (!u) return null;
   const country = toCountry(u.country);
+  const appleIap = appleIapFor(u.phone, platform);
   const deletion = u.deletionRequest && !u.deletionRequest.cancelledAt ? u.deletionRequest : null;
   return {
     id: u.id,
@@ -39,7 +41,10 @@ export async function mobileMe(userId: string) {
     /** A pending deletion request (the account is paused until then; reactivating cancels it), or null */
     deletion: deletion ? { scheduledFor: deletion.scheduledAt } : null,
     /** Buying credits shown in the app (Admin → Settings → Mobile app; never for test accounts) */
-    appPayments: await appPaymentsFor(u.phone),
+    appPayments: await appPaymentsFor(u.phone, platform),
+    /** Apple in-app purchase is used instead of Stripe (iOS app + gated phone); then `appleAccountToken` goes to StoreKit */
+    appleIap,
+    ...(appleIap ? { appleAccountToken: await ensureAppleAccountToken(userId) } : {}),
     createdAt: u.createdAt,
   };
 }

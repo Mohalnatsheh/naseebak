@@ -20,7 +20,7 @@ const PLAN_IDS: Record<ProPlan, ProPlanId> = { WEEKLY: "weekly", MONTHLY: "month
  */
 export async function getMyProState(
   userId: string,
-  { app, me: known }: { app: boolean; /** The member's country and phone when the caller already read them */ me?: ProStateUser | null },
+  { app, me: known, platform }: { app: boolean; /** `X-App-Platform`, for the Apple IAP gate */ platform?: string | null; /** The member's country and phone when the caller already read them */ me?: ProStateUser | null },
 ): Promise<MyProState> {
   const [enabled, sub, me, chatDelete] = await Promise.all([
     getProEnabled(),
@@ -31,7 +31,7 @@ export async function getMyProState(
   const country = toCountry(me?.country);
   const [countrySettings, sellable, jod] = await Promise.all([
     getCountrySettings(country),
-    app ? appPaymentsFor(me?.phone) : Promise.resolve(true),
+    app ? appPaymentsFor(me?.phone, platform) : Promise.resolve(true),
     jodChargingFor(country),
   ]);
   // jod: the offers say what a new checkout charges (no dollar line once Jordan is charged in JOD)

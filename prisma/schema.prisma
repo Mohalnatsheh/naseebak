@@ -225,6 +225,8 @@ model User {
   isVerified        Boolean    @default(false)
   isDeactivated     Boolean    @default(false)
   matchCredits      Int        @default(1)
+  /// UUID sent to Apple as appAccountToken so each in-app purchase maps back to this member (created on first use)
+  appleAccountToken String?    @unique
   oneSignalPlayerId String?
   isFlagged         Boolean    @default(false)
   flagReason        String?

@@ -6,6 +6,7 @@ import { createMobileSession } from "@/lib/mobile-auth";
 import { RATE_LIMITED_CODE } from "@/lib/login-limit";
 import { getMaintenanceState } from "@/lib/settings";
 import { mobileMe } from "@/lib/mobile-me";
+import { platformOf } from "@/lib/payments/apple/gate";
 
 const bodySchema = z.object({
   phone: z.string().min(6).max(20),
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
     }
 
     const { token, expiresAt } = await createMobileSession(user.id, parsed.data.device);
-    return NextResponse.json({ token, expiresAt, user: await mobileMe(user.id) }, { status: 201 });
+    return NextResponse.json({ token, expiresAt, user: await mobileMe(user.id, platformOf(request)) }, { status: 201 });
   } catch (error) {
     console.error("[mobile auth] token failed:", error);
     return NextResponse.json({ error: "حدث خطأ في الخادم" }, { status: 500 });

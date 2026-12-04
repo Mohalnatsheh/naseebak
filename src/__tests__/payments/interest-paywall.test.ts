@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const m = vi.hoisted(() => ({
   setting: "true",
@@ -22,6 +22,9 @@ const base = { creditOnInterest: true, country: "JO", phone: "962790000000", app
 beforeEach(() => {
   Object.assign(m, { setting: "true", selling: true, appPayments: true, testPhone: false });
   vi.clearAllMocks();
+});
+afterEach(() => {
+  delete process.env.APPLE_IAP_PHONES;
 });
 
 describe("interestPaywallFor: «مهتم» at 0 credits opens the paywall only for members who can buy", () => {
@@ -50,5 +53,25 @@ describe("interestPaywallFor: «مهتم» at 0 credits opens the paywall only f
     m.appPayments = false;
     expect(await interestPaywallFor({ ...base, app: true })).toBe(false);
     expect(await interestPaywallFor(base)).toBe(true);
+  });
+});
+
+describe("interestPaywallFor: Apple-gated iPhone", () => {
+  beforeEach(() => {
+    process.env.APPLE_IAP_PHONES = "962790000000";
+    m.testPhone = true;
+    m.appPayments = false;
+  });
+  it("a gated test phone on iOS can open the paywall, even with the Stripe switch off", async () => {
+    expect(await interestPaywallFor({ ...base, app: true, platform: "ios" })).toBe(true);
+  });
+  it("the same phone on Android, or without a platform, keeps today's false", async () => {
+    expect(await interestPaywallFor({ ...base, app: true, platform: "android" })).toBe(false);
+    expect(await interestPaywallFor({ ...base, app: true })).toBe(false);
+    expect(await interestPaywallFor({ ...base, app: true, platform: null })).toBe(false);
+  });
+  it("still false when the paywall switch is off or the country isn't selling", async () => {
+    m.selling = false;
+    expect(await interestPaywallFor({ ...base, app: true, platform: "ios" })).toBe(false);
   });
 });

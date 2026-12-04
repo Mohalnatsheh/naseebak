@@ -62,6 +62,7 @@ export async function GET(request: Request) {
       country: me?.country,
       phone: me?.phone,
       app: isAppRequest(request),
+      platform: platformOf(request),
     }).catch((e) => {
       console.error("Counts interest paywall:", e);
       return false;

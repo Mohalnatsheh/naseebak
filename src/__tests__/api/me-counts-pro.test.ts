@@ -79,9 +79,12 @@ describe("GET /api/me/counts: interestPaywall («مهتم» at 0 credits opens t
     proState.getMyProState.mockResolvedValue(state({}));
     paywall.interestPaywallFor.mockResolvedValueOnce(true);
     expect((await (await GET(app)).json()).interestPaywall).toBe(true);
-    expect(paywall.interestPaywallFor).toHaveBeenCalledWith({ creditOnInterest: false, country: "JO", phone: "962770000000", app: true });
+    expect(paywall.interestPaywallFor).toHaveBeenCalledWith({ creditOnInterest: false, country: "JO", phone: "962770000000", app: true, platform: null });
     expect((await (await GET(web)).json()).interestPaywall).toBe(false);
     expect(paywall.interestPaywallFor).toHaveBeenLastCalledWith(expect.objectContaining({ app: false }));
+    const ios = new Request("http://x/api/me/counts", { headers: { authorization: "Bearer t", "x-app-platform": "ios" } });
+    await GET(ios);
+    expect(paywall.interestPaywallFor).toHaveBeenLastCalledWith(expect.objectContaining({ app: true, platform: "ios" }));
   });
   it("a failed lookup is false (the button stays as today), never fails the poll", async () => {
     proState.getMyProState.mockResolvedValue(state({}));

@@ -25,13 +25,15 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: PRO_ERROR_MESSAGES.UNKNOWN_PLAN, code: "UNKNOWN_PLAN" }, { status: 400 });
 
   // Same rule as payments: the app follows the app-only payments switch, and test accounts (store review) never buy there
-  if (request.headers.get("authorization")?.startsWith("Bearer ")) {
+  const isApp = request.headers.get("authorization")?.startsWith("Bearer ");
+  const platform = platformOf(request);
+  if (isApp || platform) {
     const me = await db.user.findUnique({ where: { id: userId }, select: { phone: true } });
     // iPhone members on Apple in-app purchase never pay through Stripe
-    if (appleIapFor(me?.phone, platformOf(request))) {
+    if (appleIapFor(me?.phone, platform)) {
       return NextResponse.json({ error: PRO_ROUTE_MESSAGES.USE_APPLE_IAP, code: "USE_APPLE_IAP" }, { status: 403 });
     }
-    if (!(await appPaymentsFor(me?.phone))) {
+    if (isApp && !(await appPaymentsFor(me?.phone))) {
       return NextResponse.json({ error: PRO_ROUTE_MESSAGES.APP_PURCHASES_DISABLED, code: "APP_PURCHASES_DISABLED" }, { status: 403 });
     }
   }

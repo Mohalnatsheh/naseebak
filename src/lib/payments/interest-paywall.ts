@@ -2,6 +2,7 @@ import { getSetting } from "@/lib/settings";
 import { getCountrySettings, purchasesAvailable } from "@/lib/countries/settings";
 import { toCountry } from "@/lib/countries";
 import { appPaymentsEnabled } from "@/lib/mobile-config";
+import { appleIapFor } from "@/lib/payments/apple/gate";
 import { isTestPhone } from "@/lib/test-accounts";
 
 /**
@@ -15,9 +16,12 @@ export async function interestPaywallFor(input: {
   country: string | null | undefined;
   phone: string | null | undefined;
   app: boolean;
+  /** `X-App-Platform`: an Apple-gated iPhone request can buy even as a test phone, and ignores the Stripe switch */
+  platform?: string | null;
 }): Promise<boolean> {
-  if (!input.creditOnInterest || isTestPhone(input.phone)) return false;
+  const apple = input.app && appleIapFor(input.phone, input.platform);
+  if (!input.creditOnInterest || (!apple && isTestPhone(input.phone))) return false;
   if ((await getSetting("interest_paywall")) !== "true") return false;
   if (!purchasesAvailable(await getCountrySettings(toCountry(input.country)))) return false;
-  return input.app ? await appPaymentsEnabled() : true;
+  return input.app && !apple ? await appPaymentsEnabled() : true;
 }

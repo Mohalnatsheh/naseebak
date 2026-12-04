@@ -221,6 +221,14 @@ describe("POST /api/pro/checkout, Apple-gated iPhone", () => {
     expect(stripe.create).not.toHaveBeenCalled();
   });
 
+  it("is refused on the platform header alone, without a Bearer token", async () => {
+    const res = await checkoutRoute(
+      new Request("http://x/api/pro/checkout", { method: "POST", headers: { "x-app-platform": "ios" }, body: JSON.stringify({ plan: "monthly" }) }),
+    );
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe("USE_APPLE_IAP");
+  });
+
   it("the same phone on Android still checks out with Stripe", async () => {
     const res = await post("android");
     expect(res.status).toBe(200);

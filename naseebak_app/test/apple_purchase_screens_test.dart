@@ -250,6 +250,18 @@ void main() {
       expect(find.text('لم نتمكن من إضافة هذا الشراء إلى حسابك. يمكنك طلب استرداد المبلغ من Apple.'), findsOneWidget);
     });
 
+    testWidgets('Terms of Use and Privacy Policy under the packs open the website pages', (tester) async {
+      final phone = FakeIphone();
+      await _pumpCredits(tester, phone);
+
+      await tester.tap(find.text('شروط الاستخدام'));
+      await tester.pump();
+      await tester.tap(find.text('سياسة الخصوصية'));
+      await tester.pump();
+
+      expect(phone.opened.map((u) => u.toString()), ['https://naseebak.com/terms', 'https://naseebak.com/privacy']);
+    });
+
     testWidgets('Apple purchases off (server says no): the Stripe packages and checkout as before', (tester) async {
       final phone = FakeIphone(appleIap: false);
       await _pumpCredits(tester, phone);
@@ -318,6 +330,26 @@ void main() {
       expect(find.text('لا توجد مشتريات لاستعادتها.'), findsOneWidget);
     });
 
+    testWidgets('Terms of Use and Privacy Policy under the plans, by «استعادة المشتريات», open the website pages',
+        (tester) async {
+      final phone = FakeIphone();
+      await _pumpPro(tester, phone);
+
+      expect(find.byKey(const Key('apple-restore')), findsOneWidget);
+      final links = find.byKey(const Key('apple-legal-links'));
+      expect(links, findsOneWidget);
+      // Below the plans and the restore button
+      expect(tester.getTopLeft(links).dy, greaterThan(tester.getTopLeft(find.byKey(const Key('pro-subscribe'))).dy));
+      expect(tester.getTopLeft(links).dy, greaterThan(tester.getTopLeft(find.byKey(const Key('apple-restore'))).dy));
+
+      await tester.tap(find.text('شروط الاستخدام'));
+      await tester.pump();
+      await tester.tap(find.text('سياسة الخصوصية'));
+      await tester.pump();
+
+      expect(phone.opened.map((u) => u.toString()), ['https://naseebak.com/terms', 'https://naseebak.com/privacy']);
+    });
+
     testWidgets('an Apple Pro manages it in Apple\'s settings: no cancel or resume button', (tester) async {
       final phone = FakeIphone()
         ..isPro = true
@@ -380,6 +412,7 @@ void main() {
 
       expect(find.byKey(const Key('pro-plan-weekly')), findsOneWidget);
       expect(find.text('استعادة المشتريات'), findsNothing);
+      expect(find.byKey(const Key('apple-legal-links')), findsNothing);
       await tester.tap(find.byKey(const Key('pro-subscribe')));
       await _settle(tester);
 

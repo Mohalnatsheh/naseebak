@@ -9,6 +9,9 @@ class FakeStoreKit implements StoreKitClient {
   final completed = <PurchaseDetails>[];
   final bought = <({PurchaseParam param, bool consumable})>[];
   var restores = 0;
+
+  /// Thrown by the next buy (e.g. StoreKit refusing it), then cleared
+  Object? buyError;
   Map<String, ProductDetails> catalog = {};
 
   @override
@@ -23,14 +26,22 @@ class FakeStoreKit implements StoreKitClient {
 
   @override
   Future<bool> buyConsumable({required PurchaseParam purchaseParam}) async {
+    _throwBuyError();
     bought.add((param: purchaseParam, consumable: true));
     return true;
   }
 
   @override
   Future<bool> buyNonConsumable({required PurchaseParam purchaseParam}) async {
+    _throwBuyError();
     bought.add((param: purchaseParam, consumable: false));
     return true;
+  }
+
+  void _throwBuyError() {
+    final e = buyError;
+    buyError = null;
+    if (e != null) throw e;
   }
 
   @override

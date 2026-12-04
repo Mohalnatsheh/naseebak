@@ -11,6 +11,7 @@ import '../../core/auth/auth_controller.dart';
 import '../../core/network/api_exception.dart';
 import '../../shared/widgets/common.dart';
 import '../home/counts.dart';
+import '../store/apple_legal_links.dart';
 import '../store/apple_store.dart';
 import 'pro_repository.dart';
 import 'pro_section.dart';
@@ -339,6 +340,8 @@ class _ProScreenState extends ConsumerState<ProScreen> with WidgetsBindingObserv
                     : const Text(appleRestoreLabel),
               ),
             ),
+            // Terms of Use and Privacy Policy under the plans, by «استعادة المشتريات» (App Store Guideline 3.1.2)
+            const AppleLegalLinks(),
           ],
         ],
       );

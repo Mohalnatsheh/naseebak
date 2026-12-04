@@ -1,9 +1,13 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 13+: asked by the app after sign-in (push) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Voice messages in chats (Pro) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- in_app_purchase (Apple purchases on iPhone) brings Google Play Billing; Android sells through the website
+         (Stripe), so the merged manifest must not ask for billing -->
+    <uses-permission android:name="com.android.vending.BILLING" tools:node="remove" />
     <application
         android:label="نصيبك"
         android:name="${applicationName}"

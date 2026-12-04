@@ -19,6 +19,13 @@ const appleNotAppliedMessage = 'لم نتمكن من إضافة هذا الشر�
 /// A transaction bought for another Naseebak account (its appAccountToken is not the signed-in member's)
 const appleOtherAccountMessage = 'هذا الاشتراك مرتبط بحساب آخر في نصيبك.';
 
+/// StoreKit refused a new purchase: a transaction for the same product is still unfinished (being delivered). Neutral
+/// «يُرجى المحاولة», not «حاول»: shared copy has no masculine command (test/neutral_copy_test.dart)
+const applePurchaseInProgressMessage = 'لديك عملية شراء سابقة قيد الإتمام. يُرجى المحاولة مرة أخرى بعد قليل.';
+
+/// The plugin's error code for that refusal (in_app_purchase_storekit, StoreKit 1 and 2)
+const storeKitDuplicateProductCode = 'storekit_duplicate_product_object';
+
 /// A purchase waiting for approval (Ask to Buy)
 const applePendingMessage = 'الشراء بانتظار الموافقة.';
 
@@ -174,7 +181,9 @@ class AppleStore {
   }
 
   /// Opens Apple's purchase sheet; the outcome comes on [events]. The member's account token goes along as
-  /// StoreKit's appAccountToken, so the server can tell whose purchase it is.
+  /// StoreKit's appAccountToken, so the server can tell whose purchase it is. If StoreKit refuses because an earlier
+  /// transaction of the same product is still unfinished, the member is told to wait and StoreKit is asked to deliver
+  /// again (a restore: it re-sends a subscription; an unfinished pack comes back on the purchase stream by itself).
   Future<void> buy(ProductDetails product, {required bool consumable}) async {
     final param = PurchaseParam(productDetails: product, applicationUserName: _accountToken());
     try {
@@ -183,9 +192,21 @@ class AppleStore {
       } else {
         await _client.buyNonConsumable(purchaseParam: param);
       }
-    } on PlatformException {
-      _emit(const Failed(ApiException.genericMessage));
+    } on PlatformException catch (e) {
+      if (e.code == storeKitDuplicateProductCode) {
+        _emit(const Failed(applePurchaseInProgressMessage));
+        unawaited(_redeliver());
+      } else {
+        _emit(const Failed(ApiException.genericMessage));
+      }
     }
+  }
+
+  /// Asks StoreKit to send the member's transactions again, quietly (what comes back is handled like any delivery)
+  Future<void> _redeliver() async {
+    try {
+      await _client.restorePurchases();
+    } catch (_) {}
   }
 
   /// Asks StoreKit for the member's current subscriptions again; they come on the purchase stream as restored (and

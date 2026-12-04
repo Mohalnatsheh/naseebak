@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart' show SK2PurchaseDetails;
+import 'package:naseebak_app/core/network/api_exception.dart';
 import 'package:naseebak_app/core/storage/token_store.dart';
 import 'package:naseebak_app/features/auth/me.dart';
 import 'package:naseebak_app/features/credits/credits_repository.dart';
@@ -328,6 +330,39 @@ void main() {
       final restored = await restoreQuickly(h);
       expect(h.storeKit.restores, 1);
       expect(restored, 0);
+    });
+
+    test('an unfinished transaction of the same product: Failed with the wait line, and StoreKit is asked to deliver again', () async {
+      final h = await signedIn(answer: const FakeResponse(200, {'status': 'already'}));
+      final events = <AppleStoreEvent>[];
+      h.store.events.listen(events.add);
+      h.store.start();
+      // The restore re-sends the unfinished subscription, which is posted and finished as usual
+      h.storeKit.onRestore = () => h.storeKit.updates.add([
+            purchase(PurchaseStatus.restored, productId: 'com.naseebak.pro.monthly'),
+          ]);
+      h.storeKit.buyError = PlatformException(code: storeKitDuplicateProductCode, message: 'pending transaction');
+      await h.store.buy(product('com.naseebak.pro.monthly'), consumable: false);
+      await drain();
+
+      expect(h.storeKit.bought, isEmpty);
+      expect(h.storeKit.restores, 1);
+      expect(events.first, isA<Failed>());
+      expect((events.first as Failed).message, 'لديك عملية شراء سابقة قيد الإتمام. يُرجى المحاولة مرة أخرى بعد قليل.');
+      expect(events.whereType<Already>().map((e) => e.productId), ['com.naseebak.pro.monthly']);
+      expect(h.storeKit.completed, hasLength(1));
+    });
+
+    test('any other StoreKit refusal: the generic Failed line, no restore', () async {
+      final h = await signedIn();
+      final events = <AppleStoreEvent>[];
+      h.store.events.listen(events.add);
+      h.storeKit.buyError = PlatformException(code: 'storekit2_failed_to_fetch_product');
+      await h.store.buy(product('com.naseebak.credits.10'), consumable: true);
+      await pumpEventQueue();
+
+      expect(h.storeKit.restores, 0);
+      expect(events, [isA<Failed>().having((e) => e.message, 'message', ApiException.genericMessage)]);
     });
 
     test('restore counts the transactions StoreKit gave back', () async {

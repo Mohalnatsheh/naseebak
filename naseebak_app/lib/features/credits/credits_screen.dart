@@ -19,6 +19,7 @@ import '../../shared/widgets/grouped_section.dart';
 import '../home/counts.dart';
 import '../pro/pro_repository.dart';
 import '../pro/pro_section.dart';
+import '../store/apple_legal_links.dart';
 import '../store/apple_store.dart';
 import 'credits_repository.dart';
 import 'sale_offer_banner.dart';
@@ -550,6 +551,8 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
                 ),
               ],
             ],
+            const SizedBox(height: AppSpace.sm),
+            const AppleLegalLinks(),
           ],
         );
       },

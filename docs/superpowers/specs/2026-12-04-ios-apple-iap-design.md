@@ -111,8 +111,9 @@ Owner asked for a recommendation and took A (2026-12-04).
   transaction; `DID_CHANGE_RENEWAL_PREF` (plan switch) → plan updated at next renewal. Unknown types → 200, logged.
   Always answer 200 after a successful verify so Apple stops retrying; 400 on a bad signature.
 - `/api/payments/plans` and `/api/pro` add `appleProductId` to each offer when the caller is `appleIap`.
-- Account deletion / pause: Apple subscriptions can't be cancelled by us; the existing leave notice tells the member
-  to cancel in Apple settings (copy variant), and the row is ended locally.
+- Account deletion / pause: Apple subscriptions can't be cancelled by us. Decided during the build: a pause or deletion
+  *request* leaves a live Apple Pro row live, and the leave notice tells the member to cancel in Apple settings (copy
+  variant); the deletion cron (the account actually going) ends the row locally.
 
 ### Edge cases (builder's calls, 2026-12-04)
 

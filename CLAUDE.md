@@ -6,6 +6,11 @@ Rules for working on Naseebak (نصيبك). This file holds what you need in eve
 - Dated history, past deploys and audit notes: [docs/project-history.md](docs/project-history.md)
 - Open work: [docs/platform-review-2026-11-06.md](docs/platform-review-2026-11-06.md)
 - Mobile app rules: [naseebak_app/CLAUDE.md](naseebak_app/CLAUDE.md)
+- **Open, owner (2026-12-04): Apple in-app purchase** (app 1.6.0+11; spec `docs/superpowers/specs/2026-12-04-ios-apple-iap-design.md`, app notes in `naseebak_app/CLAUDE.md`). Not live until all of this is done:
+  - App Store Connect: bundle `com.naseebak.naseebakApp`; agreements, tax and banking; six products with the ids `com.naseebak.credits.10|25|50` (consumable) and `com.naseebak.pro.weekly|monthly|yearly` (one subscription group), prices matching the plans, Arabic and English names, a review screenshot each; the In-App Purchase capability on the app id; App Store server notifications V2 URL `https://naseebak.com/api/payments/apple/notifications` for Production **and** Sandbox; the in-app purchase key if sandbox testing needs it. Submit 1.6.0 with the products.
+  - Server `.env`: `APPLE_IAP_PHONES` (the owner's test number only, for now; `*` opens it to all iPhones), `APPLE_APP_ID` (numeric Apple id; required for Production verification). `APPLE_IAP_XCODE` stays unset in production.
+  - Deploy needs `prisma db push` (additive: `User.appleAccountToken`, `Payment.appleTransactionId`, `ProSubscription.appleOriginalTransactionId` / `appleEnvironment`, enum value `PaymentProvider.APPLE`) and must keep `src/lib/payments/apple/certs/` (Apple's root certificates, read at runtime).
+  - Then: sandbox purchases on a real iPhone, restore, an Apple Pro renewal and a refund notification.
 
 ## Working rules
 

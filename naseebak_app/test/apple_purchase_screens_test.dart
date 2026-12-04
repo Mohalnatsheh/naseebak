@@ -23,6 +23,7 @@ class FakeIphone {
   bool isPro = false;
   String? store;
   bool cancelAtPeriodEnd = false;
+  bool pastDue = false;
 
   /// What `POST /api/payments/apple/transactions` answers
   Map<String, dynamic> transactionAnswer = {'status': 'applied'};
@@ -73,7 +74,7 @@ class FakeIphone {
         'plan': isPro ? 'monthly' : null,
         'renewsAt': isPro ? '2026-12-01T10:00:00.000Z' : null,
         'cancelAtPeriodEnd': cancelAtPeriodEnd,
-        'pastDue': false,
+        'pastDue': pastDue,
         'canBuy': true,
         'store': ?store,
         'offer': {'percent': 20, 'title': 'عرض', 'endsAt': '2026-12-31T00:00:00.000Z'},
@@ -340,6 +341,27 @@ void main() {
 
       expect(find.byKey(const Key('pro-resume')), findsNothing);
       expect(find.text('إدارة الاشتراك من إعدادات Apple'), findsOneWidget);
+    });
+
+    testWidgets('an Apple Pro whose renewal failed: the Apple payment line, no card wording', (tester) async {
+      final phone = FakeIphone()
+        ..isPro = true
+        ..store = 'apple'
+        ..pastDue = true;
+      await _pumpPro(tester, phone);
+
+      expect(find.text('تعذّر تجديد اشتراك Pro عبر Apple. حدّث طريقة الدفع في إعدادات Apple.'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('pro-past-due')), matching: find.textContaining('بطاقتك')), findsNothing);
+    });
+
+    testWidgets('a Stripe Pro whose renewal failed keeps the card line', (tester) async {
+      final phone = FakeIphone()
+        ..isPro = true
+        ..store = 'stripe'
+        ..pastDue = true;
+      await _pumpPro(tester, phone);
+
+      expect(find.descendant(of: find.byKey(const Key('pro-past-due')), matching: find.textContaining('بطاقتك')), findsOneWidget);
     });
 
     testWidgets('a Stripe Pro on the same iPhone keeps cancel', (tester) async {

@@ -1,0 +1,182 @@
+{
+  "identifier": "A5E0A1B2",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "3.99",
+      "familyShareable": false,
+      "internalID": "610000001",
+      "localizations": [
+        {
+          "description": "10 رصيد في نصيبك",
+          "displayName": "10 رصيد",
+          "locale": "ar"
+        },
+        {
+          "description": "10 Naseebak credits",
+          "displayName": "10 Credits",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.naseebak.credits.10",
+      "referenceName": "Credits 10",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "7.99",
+      "familyShareable": false,
+      "internalID": "610000002",
+      "localizations": [
+        {
+          "description": "25 رصيد في نصيبك",
+          "displayName": "25 رصيد",
+          "locale": "ar"
+        },
+        {
+          "description": "25 Naseebak credits",
+          "displayName": "25 Credits",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.naseebak.credits.25",
+      "referenceName": "Credits 25",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "13.99",
+      "familyShareable": false,
+      "internalID": "610000003",
+      "localizations": [
+        {
+          "description": "50 رصيد في نصيبك",
+          "displayName": "50 رصيد",
+          "locale": "ar"
+        },
+        {
+          "description": "50 Naseebak credits",
+          "displayName": "50 Credits",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.naseebak.credits.50",
+      "referenceName": "Credits 50",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_askToBuyEnabled": false,
+    "_billingGracePeriodEnabled": false,
+    "_billingIssuesEnabled": false,
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_renewalBillingIssuesEnabled": false,
+    "_storefront": "USA",
+    "_storeKitErrors": [],
+    "_timeRate": 0
+  },
+  "subscriptionGroups": [
+    {
+      "id": "21000001",
+      "localizations": [
+        {
+          "description": "",
+          "displayName": "Naseebak Pro",
+          "locale": "en_US"
+        },
+        {
+          "description": "",
+          "displayName": "نصيبك Pro",
+          "locale": "ar"
+        }
+      ],
+      "name": "Naseebak Pro",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "1.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "620000001",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "اشتراك Pro في نصيبك",
+              "displayName": "Pro أسبوعي",
+              "locale": "ar"
+            },
+            {
+              "description": "Naseebak Pro subscription",
+              "displayName": "Pro Weekly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.naseebak.pro.weekly",
+          "recurringSubscriptionPeriod": "P1W",
+          "referenceName": "Pro Weekly",
+          "subscriptionGroupID": "21000001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "5.99",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "620000002",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "اشتراك Pro في نصيبك",
+              "displayName": "Pro شهري",
+              "locale": "ar"
+            },
+            {
+              "description": "Naseebak Pro subscription",
+              "displayName": "Pro Monthly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.naseebak.pro.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Pro Monthly",
+          "subscriptionGroupID": "21000001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "49.99",
+          "familyShareable": false,
+          "groupNumber": 3,
+          "internalID": "620000003",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "اشتراك Pro في نصيبك",
+              "displayName": "Pro سنوي",
+              "locale": "ar"
+            },
+            {
+              "description": "Naseebak Pro subscription",
+              "displayName": "Pro Yearly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.naseebak.pro.yearly",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Pro Yearly",
+          "subscriptionGroupID": "21000001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

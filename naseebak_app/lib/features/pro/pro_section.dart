@@ -597,9 +597,12 @@ class _MyProCardState extends ConsumerState<MyProCard> {
                 if (s.pastDue)
                   InfoBanner(
                     key: const Key('pro-past-due'),
-                    text: 'لم ينجح تجديد الدفع. ${date != null ? 'مزايا Pro مستمرة حتى $date. ' : ''}'
-                        'سنعيد محاولة الدفع تلقائياً خلال الأيام القادمة، وإن لم ينجح ينتهي الاشتراك. يمكنك التأكد من '
-                        'بطاقتك أو رصيدها، وإن انتهى الاشتراك يمكنك الاشتراك من جديد ببطاقة أخرى.',
+                    // Apple bills the member, not us: no card to check, the payment method lives in Apple's settings
+                    text: s.store == 'apple'
+                        ? 'تعذّر تجديد اشتراك Pro عبر Apple. حدّث طريقة الدفع في إعدادات Apple.'
+                        : 'لم ينجح تجديد الدفع. ${date != null ? 'مزايا Pro مستمرة حتى $date. ' : ''}'
+                            'سنعيد محاولة الدفع تلقائياً خلال الأيام القادمة، وإن لم ينجح ينتهي الاشتراك. يمكنك التأكد من '
+                            'بطاقتك أو رصيدها، وإن انتهى الاشتراك يمكنك الاشتراك من جديد ببطاقة أخرى.',
                     tone: BannerTone.warning,
                     icon: Icons.warning_amber_rounded,
                   )

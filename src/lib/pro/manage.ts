@@ -30,9 +30,11 @@ function stripeIdOf(sub: { stripeSubscriptionId: string | null; appleOriginalTra
   return id && !id.startsWith("mock_") ? id : null;
 }
 
-async function setCancelAtPeriodEnd(userId: string, cancel: boolean): Promise<"ok" | "none"> {
+/** "apple": an Apple subscription, managed only in Apple settings (its renewal flag follows Apple's notifications) */
+async function setCancelAtPeriodEnd(userId: string, cancel: boolean): Promise<"ok" | "none" | "apple"> {
   const sub = await currentProSubscription(userId);
   if (!sub) return "none";
+  if (sub.appleOriginalTransactionId) return "apple";
   if (sub.cancelAtPeriodEnd === cancel) return "ok";
   const stripeId = stripeIdOf(sub);
   if (stripeId) await getStripe().subscriptions.update(stripeId, { cancel_at_period_end: cancel });
@@ -41,12 +43,12 @@ async function setCancelAtPeriodEnd(userId: string, cancel: boolean): Promise<"o
 }
 
 /** Stop renewing: Pro stays until the paid period ends. "none" without a live membership */
-export function cancelPro(userId: string): Promise<"ok" | "none"> {
+export function cancelPro(userId: string): Promise<"ok" | "none" | "apple"> {
   return setCancelAtPeriodEnd(userId, true);
 }
 
 /** Undo a cancel before the period ends («متابعة الاشتراك») */
-export function resumePro(userId: string): Promise<"ok" | "none"> {
+export function resumePro(userId: string): Promise<"ok" | "none" | "apple"> {
   return setCancelAtPeriodEnd(userId, false);
 }
 

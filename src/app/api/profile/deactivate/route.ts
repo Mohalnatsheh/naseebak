@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { closeActivityForLeaving } from "@/lib/matches/leave";
 import { stopProRenewalOnLeave } from "@/lib/pro/manage";
+import { PRO_APPLE_CANCEL_LINE } from "@/lib/pro/notices";
 
 /**
  * POST { action: "pause" | "resume" } — explicit, never a toggle (a stale tab must not wake an
@@ -45,6 +46,8 @@ export async function POST(request: Request) {
         isDeactivated: true,
         proRenewalStopped: pro === "stopped" || pro === "ended",
         ...(pro === "ended" && { proEnded: true }),
+        // Apple Pro: the renewal can't be stopped here; the member must cancel it in Apple settings (also in the notice)
+        ...(pro === "apple" && { proManagedByApple: true, proMessage: PRO_APPLE_CANCEL_LINE }),
       });
     }
 

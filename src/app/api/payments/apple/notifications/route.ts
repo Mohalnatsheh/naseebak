@@ -22,7 +22,10 @@ export async function POST(request: Request) {
   try {
     n = await verifyAppleNotification(signedPayload);
   } catch (e) {
-    if (!(e instanceof AppleVerifyError)) throw e;
+    if (!(e instanceof AppleVerifyError)) {
+      console.error("[apple] notification verification threw:", e);
+      throw e;
+    }
     console.warn("[apple] notification not verified:", e.message, { retryable: e.retryable });
     return NextResponse.json({ error: "not verified" }, { status: e.retryable ? 500 : 400 });
   }

@@ -50,6 +50,15 @@ describe("paused members (QA WP2-02)", () => {
 });
 
 describe("member cancel / resume", () => {
+  it("an Apple subscription: 409 with the Apple settings line, nothing changed", async () => {
+    manage.cancelPro.mockResolvedValue("apple");
+    manage.resumePro.mockResolvedValue("apple");
+    for (const res of [await cancel(), await resume()]) {
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: "إدارة الاشتراك من إعدادات Apple", code: "APPLE_MANAGED" });
+    }
+  });
+
   it("cancels and resumes for the signed-in member", async () => {
     expect((await cancel()).status).toBe(200);
     expect(manage.cancelPro).toHaveBeenCalledWith("u1");

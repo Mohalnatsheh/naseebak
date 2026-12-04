@@ -43,6 +43,16 @@ describe("POST /api/profile/deactivate (explicit pause / resume, G02)", () => {
     expect(proManage.stopProRenewalOnLeave).toHaveBeenCalledWith("u1", "paused");
   });
 
+  it("pause with an Apple Pro: renewal not stopped here, and the answer carries the Apple cancel line", async () => {
+    proManage.stopProRenewalOnLeave.mockResolvedValue("apple");
+    const res = await POST(req({ action: "pause" }));
+    expect(await res.json()).toMatchObject({
+      proRenewalStopped: false,
+      proManagedByApple: true,
+      proMessage: "اشتراك Pro عبر Apple لا يُلغى من نصيبك: ألغِ التجديد من إعدادات Apple → الاشتراكات.",
+    });
+  });
+
   it("no body means pause (older clients only paused)", async () => {
     await POST(req());
     expect(db.user.update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { isDeactivated: true } });

@@ -126,14 +126,19 @@ async function expired(n: AppleNotification): Promise<AppleNotificationResult> {
 async function refunded(n: AppleNotification): Promise<AppleNotificationResult> {
   if (!n.tx) return ignored(n, "no transaction");
   const tx = n.tx;
-  const payment = await db.payment.findUnique({ where: { appleTransactionId: tx.transactionId }, select: { id: true, userId: true } });
-  if (!payment) {
-    // Never applied here (no member found, or the post never came): nothing to reverse
-    console.warn("[apple] refund of a transaction never applied:", tx.transactionId, tx.productId);
+  const payment = await db.payment.findUnique({
+    where: { appleTransactionId: tx.transactionId },
+    select: { id: true, userId: true, status: true, failureReason: true },
+  });
+  // Never applied here (no member found, the post never came, or recorded as APPLE_NOT_APPLIED): nothing to reverse
+  if (!payment || (payment.status !== "COMPLETED" && payment.status !== "REFUNDED")) {
+    const recorded = payment ? `recorded as payment ${payment.id} (${payment.status}, ${payment.failureReason ?? "no reason"})` : "never recorded";
+    console.warn("[apple] refund of a transaction never applied:", tx.transactionId, tx.productId, payment?.id ?? "");
     await sendAdminAlert(
       "Apple refund of a purchase never applied",
       `Apple refunded transaction ${tx.transactionId} (original ${tx.originalTransactionId}, ${tx.productId}, ${tx.environment}, ` +
-        `${tx.price ?? "?"} ${tx.currency ?? ""}), which was never applied here. Nothing was reversed.`,
+        `${tx.price ?? "?"} ${tx.currency ?? ""}), which was never applied here (${recorded}). Nothing was reversed.`,
+      { userId: payment?.userId ?? null },
     );
     return "ok";
   }

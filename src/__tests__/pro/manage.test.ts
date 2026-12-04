@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // The real cancel / refund code over an in-memory database; Stripe, notices and admin alerts are fakes
 const fake = vi.hoisted(() => ({ current: null as unknown as ReturnType<typeof import("./fake-db").createFakeDb> }));
@@ -347,6 +347,12 @@ describe("Apple Pro rows: never Stripe (Apple can only be cancelled by the membe
   const APPLE_LINE = "اشتراك Pro عبر Apple لا يُلغى من نصيبك: ألغِ التجديد من إعدادات Apple → الاشتراكات.";
   const apple = (over: Record<string, unknown> = {}) =>
     addSub({ stripeSubscriptionId: null, stripeCustomerId: null, appleOriginalTransactionId: "1000", appleEnvironment: "Production", ...over });
+  // `[pro] ended now` lines are expected here
+  let log: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    log = vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => log.mockRestore());
   const noStripe = () => {
     expect(stripe.subscriptions.update).not.toHaveBeenCalled();
     expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
@@ -405,12 +411,46 @@ describe("Apple Pro rows: never Stripe (Apple can only be cancelled by the membe
     expect(s().subs[0].status).toBe("ENDED");
   });
 
-  it("applyRefund of the latest Apple Pro payment ends Pro here without Stripe", async () => {
+  it("applyRefund of the latest Apple Pro payment ends Pro here without Stripe; the notice says Apple, not a card", async () => {
     apple();
-    addPayment("pay1", new Date(), { provider: "APPLE", appleTransactionId: "2000", providerTxId: "2000" });
+    addPayment("pay1", new Date(), { provider: "APPLE", appleTransactionId: "2000", providerTxId: "2000", currency: "USD", amount: 4.99 });
+    addGrant("g1", "pay1", 8);
     expect(await applyRefund({ paymentId: "pay1" })).toBe("refunded");
     noStripe();
     expect(s().subs[0].status).toBe("ENDED");
     expect(alert.sendAdminAlert).not.toHaveBeenCalled();
+    expect(notifyMock.notify.mock.calls[0][0].body).toBe("تم استرداد 4.99 $ من اشتراك Pro عبر Apple، وأُزيل رصيده من حسابك. وانتهت عضوية Pro.");
+  });
+
+  it("applyRefund: if ending an Apple row fails, the admin alert asks to check the row, never to cancel in Stripe", async () => {
+    apple();
+    addPayment("pay1", new Date(), { provider: "APPLE", appleTransactionId: "2000" });
+    const update = fake.current.db.proSubscription.updateMany;
+    fake.current.db.proSubscription.updateMany = vi.fn(async () => {
+      throw new Error("db blip");
+    }) as typeof update;
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await applyRefund({ paymentId: "pay1" })).toBe("refunded");
+    } finally {
+      fake.current.db.proSubscription.updateMany = update;
+      err.mockRestore();
+    }
+    noStripe();
+    const [subject, text] = alert.sendAdminAlert.mock.calls[0];
+    expect(subject).toContain("Apple");
+    expect(subject).not.toContain("Stripe");
+    expect(text).toContain("1000");
+    expect(text).not.toMatch(/Stripe/);
+  });
+
+  it("cancel and resume (website or app) never touch an Apple row: answered \"apple\"", async () => {
+    apple();
+    expect(await cancelPro("u1")).toBe("apple");
+    expect(s().subs[0].cancelAtPeriodEnd).toBe(false);
+    s().subs[0].cancelAtPeriodEnd = true;
+    expect(await resumePro("u1")).toBe("apple");
+    expect(s().subs[0].cancelAtPeriodEnd).toBe(true);
+    noStripe();
   });
 });

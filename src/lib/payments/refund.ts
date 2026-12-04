@@ -30,7 +30,18 @@ export async function applyRefund(args: {
 }): Promise<RefundResult> {
   const payment = await db.payment.findUnique({
     where: { id: args.paymentId },
-    select: { id: true, status: true, userId: true, planName: true, amount: true, currency: true, chargeCurrency: true, proSubscriptionId: true, bonusCredits: true },
+    select: {
+      id: true,
+      status: true,
+      userId: true,
+      planName: true,
+      amount: true,
+      currency: true,
+      chargeCurrency: true,
+      proSubscriptionId: true,
+      bonusCredits: true,
+      provider: true,
+    },
   });
   if (!payment) return "not_found";
   if (payment.status === "REFUNDED") return "already";
@@ -112,6 +123,8 @@ export async function applyRefund(args: {
   }
 
   if (userId) {
+    // Apple refunds the member itself, to the Apple ID's payment method: never say "to your card"
+    const to = payment.provider === "APPLE" ? "عبر Apple" : "إلى بطاقتك";
     await notify({
       userId,
       type: "PAYMENT",
@@ -120,15 +133,15 @@ export async function applyRefund(args: {
       body: proPlan
         ? [
             refunded.deducted
-              ? `تم استرداد ${formatPaidAmount(payment)} من اشتراك Pro إلى بطاقتك، وأُزيل رصيده من حسابك.`
+              ? `تم استرداد ${formatPaidAmount(payment)} من اشتراك Pro ${to}، وأُزيل رصيده من حسابك.`
               : // Nothing was taken back (the payment granted nothing, or the balance was already 0)
-                `تم استرداد ${formatPaidAmount(payment)} من اشتراك Pro إلى بطاقتك.`,
+                `تم استرداد ${formatPaidAmount(payment)} من اشتراك Pro ${to}.`,
             // It paid the current period: Pro ended with it (QA WP2-04)
             ...(refunded.endsPro && payment.proSubscriptionId ? [PRO_REFUND_ENDED_LINE] : []),
           ].join(" ")
         : pkg
-          ? `تم استرداد ${formatPaidAmount(payment)} (قيمة باقة ${pkg.name}) إلى بطاقتك، وأُزيل رصيد الباقة من حسابك.`
-          : "تم استرداد قيمة عملية الدفع إلى بطاقتك.",
+          ? `تم استرداد ${formatPaidAmount(payment)} (قيمة باقة ${pkg.name}) ${to}، وأُزيل رصيد الباقة من حسابك.`
+          : `تم استرداد قيمة عملية الدفع ${to}.`,
       // A Pro refund opens the Pro page (app 1.0.x falls back to its credits screen by the type)
       url: proPlan ? PRO_PAGE_PATH : "/dashboard/payments",
       metadata: { paymentId: payment.id },
@@ -139,8 +152,9 @@ export async function applyRefund(args: {
 }
 
 /**
- * The refunded payment paid the current period: Pro ends at once, on Stripe too. The refund is already recorded, so a
- * Stripe failure here still ends Pro locally and asks the admins to cancel the subscription in Stripe by hand.
+ * The refunded payment paid the current period: Pro ends at once, on Stripe too (an Apple one here only). The refund is
+ * already recorded, so a Stripe failure here still ends Pro locally and asks the admins to cancel the subscription in
+ * Stripe by hand; for an Apple one (only a db failure gets here) they are asked to check the row instead.
  */
 async function endProAfterRefund(subscriptionId: string, payment: { id: string; userId: string | null; currency: string }, adminId?: string) {
   try {
@@ -149,14 +163,23 @@ async function endProAfterRefund(subscriptionId: string, payment: { id: string; 
     console.error("[pro] refund: Stripe cancel failed", subscriptionId, e);
     await endProLocally(subscriptionId).catch((err) => console.error("[pro] refund: local end failed", subscriptionId, err));
     const sub = await db.proSubscription
-      .findUnique({ where: { id: subscriptionId }, select: { stripeSubscriptionId: true } })
+      .findUnique({ where: { id: subscriptionId }, select: { stripeSubscriptionId: true, appleOriginalTransactionId: true } })
       .catch(() => null);
-    await sendAdminAlert(
-      "Pro refund: cancel the subscription in Stripe",
-      `Payment ${payment.id} was refunded and Pro ended here, but cancelling Stripe subscription ` +
-        `${sub?.stripeSubscriptionId ?? "?"} failed. Cancel it in the Stripe dashboard so it does not renew.`,
-      alertAbout(payment),
-    ).catch((err) => console.error("[pro] refund alert failed", err));
+    const alert = sub?.appleOriginalTransactionId
+      ? sendAdminAlert(
+          "Pro refund: check the Apple subscription",
+          `Payment ${payment.id} was refunded by Apple, but ending Pro subscription ${subscriptionId} (Apple original ` +
+            `transaction ${sub.appleOriginalTransactionId}) here failed (${e instanceof Error ? e.message : String(e)}). ` +
+            "Check in Admin → Users that its Pro has ended; Apple handles the renewal itself.",
+          alertAbout(payment),
+        )
+      : sendAdminAlert(
+          "Pro refund: cancel the subscription in Stripe",
+          `Payment ${payment.id} was refunded and Pro ended here, but cancelling Stripe subscription ` +
+            `${sub?.stripeSubscriptionId ?? "?"} failed. Cancel it in the Stripe dashboard so it does not renew.`,
+          alertAbout(payment),
+        );
+    await alert.catch((err) => console.error("[pro] refund alert failed", err));
   }
 }
 

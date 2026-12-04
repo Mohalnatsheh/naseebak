@@ -155,6 +155,13 @@ describe("handleAppleNotification: failed renewal", () => {
     expect(n.body).not.toContain("بطاقة");
   });
 
+  it("a failed renewal of an earlier period (the member resubscribed since) keeps the current membership", async () => {
+    addAppleSub({ currentPeriodEnd: new Date(Date.now() + 30 * DAY) });
+    expect(await handleAppleNotification(note("DID_FAIL_TO_RENEW", { tx: tx({ expiresDate: new Date(Date.now() - DAY) }) }))).toBe("ok");
+    expect(s().subs[0].status).toBe("ACTIVE");
+    expect(notifyMock.notify).not.toHaveBeenCalled();
+  });
+
   it("an ended membership is left alone; no row is ignored", async () => {
     addAppleSub({ status: "ENDED", endedAt: new Date() });
     expect(await handleAppleNotification(note("DID_FAIL_TO_RENEW"))).toBe("ok");
@@ -233,6 +240,36 @@ describe("handleAppleNotification: refunds", () => {
     expect(subject).toContain("Apple refund");
     expect(text).toContain("7777");
   });
+
+  it("a refund of a transaction recorded as not applied (FAILED APPLE_NOT_APPLIED) alerts the admins too; nothing is reversed", async () => {
+    s().payments.push({
+      id: "nf1", userId: "u1", type: "PACKAGE", planName: null, amount: 7.99, currency: "USD", provider: "APPLE",
+      status: "FAILED", failureReason: "APPLE_NOT_APPLIED:NOT_GATED", providerTxId: "4000", appleTransactionId: "4000", createdAt: new Date(),
+    });
+    const refund = note("REFUND", { tx: tx({ transactionId: "4000", originalTransactionId: "4000", productId: "com.naseebak.credits.25", expiresDate: null }) });
+    expect(await handleAppleNotification(refund)).toBe("ok");
+    expect(refundSpy.applyRefund).not.toHaveBeenCalled();
+    expect(s().payments[0].status).toBe("FAILED");
+    expect(s().users[0].matchCredits).toBe(30);
+    expect(alertMock.sendAdminAlert).toHaveBeenCalledTimes(1);
+    const [subject, text, about] = alertMock.sendAdminAlert.mock.calls[0] as unknown as [string, string, unknown];
+    expect(subject).toContain("Apple refund");
+    expect(text).toContain("4000");
+    expect(text).toContain("APPLE_NOT_APPLIED:NOT_GATED");
+    expect(about).toEqual({ userId: "u1" });
+  });
+
+  it("an Apple refund notice never mentions a card", async () => {
+    s().payments.push({
+      id: "pk1", userId: "u1", type: "PACKAGE", planName: "launch_25", amount: 7.99, currency: "USD", provider: "APPLE",
+      status: "COMPLETED", providerTxId: "3000", appleTransactionId: "3000", createdAt: new Date(),
+    });
+    await handleAppleNotification(note("REFUND", { tx: tx({ transactionId: "3000", originalTransactionId: "3000", expiresDate: null }) }));
+    const [n] = notifyMock.notify.mock.calls[0] as unknown as [{ title: string; body: string }];
+    expect(n.title).toBe("تم استرداد المبلغ");
+    expect(n.body).toContain("عبر Apple");
+    expect(n.body).not.toContain("بطاقت");
+  });
 });
 
 describe("handleAppleNotification: other types", () => {
@@ -294,7 +331,7 @@ describe("POST /api/payments/apple/notifications", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const res = await post({ signedPayload: "x" });
     expect(res.status).toBe(500);
-    expect(err).toHaveBeenCalledWith(expect.stringContaining("[apple]"), expect.anything(), expect.anything(), expect.anything(), expect.any(Error));
+    expect(err.mock.calls.some((c) => String(c[0]).includes("[apple]"))).toBe(true);
     expect(alertMock.sendAdminAlert).toHaveBeenCalledWith(expect.stringContaining("Apple notification"), expect.stringContaining("db connection lost"), expect.anything());
   });
 });

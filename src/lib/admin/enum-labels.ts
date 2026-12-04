@@ -68,6 +68,7 @@ export const ENUM_LABELS = {
     EFAWATEERCOM: "eFawateercom",
     PAYPAL: "PayPal",
     STRIPE: "Stripe",
+    APPLE: "Apple",
   },
   blogPostStatus: {
     DRAFT: "Draft",

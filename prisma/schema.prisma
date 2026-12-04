@@ -87,6 +87,7 @@ enum PaymentProvider {
   EFAWATEERCOM
   PAYPAL
   STRIPE
+  APPLE
 }
 
 enum SubscriptionStatus {
@@ -603,6 +604,8 @@ model Payment {
   proNotLive        String?
   /// Extra credits from a sale offer (e.g. White Friday, 2026-11-13), fixed at checkout; a refund takes them back
   bonusCredits      Int?
+  /// Apple in-app purchase (2026-12-04): the Apple transaction this payment is; unique so it is applied once
+  appleTransactionId String?    @unique
 
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
@@ -1279,6 +1282,10 @@ model ProSubscription {
   grantsMade           Int       @default(0)
   nextCreditGrantAt    DateTime?
   endedAt              DateTime?
+  /// Apple Pro (2026-12-04): the subscription's original transaction id (the same on every renewal)
+  appleOriginalTransactionId String? @unique
+  /// Apple Pro: "Production" | "Sandbox" | "Xcode"
+  appleEnvironment     String?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 

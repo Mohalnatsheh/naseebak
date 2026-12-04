@@ -342,3 +342,75 @@ describe("minor fixes", () => {
     expect(notifyMock.notify).toHaveBeenCalledWith(expect.objectContaining({ title: "تم استرداد المبلغ", url: "/dashboard/pro" }));
   });
 });
+
+describe("Apple Pro rows: never Stripe (Apple can only be cancelled by the member, in Apple settings)", () => {
+  const APPLE_LINE = "اشتراك Pro عبر Apple لا يُلغى من نصيبك: ألغِ التجديد من إعدادات Apple → الاشتراكات.";
+  const apple = (over: Record<string, unknown> = {}) =>
+    addSub({ stripeSubscriptionId: null, stripeCustomerId: null, appleOriginalTransactionId: "1000", appleEnvironment: "Production", ...over });
+  const noStripe = () => {
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+    expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+    expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+  };
+
+  it("leave (pause): the renewal can't be stopped here, so the row stays as it is and the member is told to cancel in Apple settings", async () => {
+    apple();
+    expect(await stopProRenewalOnLeave("u1", "paused")).toBe("apple");
+    noStripe();
+    expect(s().subs[0]).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: false });
+    expect(notifyMock.notify).toHaveBeenCalledTimes(1);
+    const n = notifyMock.notify.mock.calls[0][0];
+    expect(n).toMatchObject({ userId: "u1", type: "PAYMENT", url: "/dashboard/pro", sms: false });
+    expect(n.title).toContain("Apple");
+    expect(n.body).toContain("أوقفت حسابك مؤقتاً");
+    expect(n.body).toContain(APPLE_LINE);
+    expect(n.body).not.toContain("أوقفنا تجديد");
+  });
+
+  it("leave (deletion request): same Apple notice; nothing when the member already turned renewal off at Apple", async () => {
+    apple();
+    expect(await stopProRenewalOnLeave("u1", "deletion")).toBe("apple");
+    expect(notifyMock.notify.mock.calls[0][0].body).toContain("طلبت حذف حسابك");
+    expect(notifyMock.notify.mock.calls[0][0].body).toContain(APPLE_LINE);
+    notifyMock.notify.mockClear();
+    s().subs[0].cancelAtPeriodEnd = true;
+    expect(await stopProRenewalOnLeave("u1", "deletion")).toBe("already");
+    expect(notifyMock.notify).not.toHaveBeenCalled();
+    noStripe();
+  });
+
+  it("leave with a failing Apple renewal (PAST_DUE): ended locally, and the notice says Apple may still charge until cancelled there", async () => {
+    apple({ status: "PAST_DUE" });
+    expect(await stopProRenewalOnLeave("u1", "paused")).toBe("ended");
+    noStripe();
+    expect(s().subs[0].status).toBe("ENDED");
+    const n = notifyMock.notify.mock.calls[0][0];
+    expect(n.title).toBe("انتهت عضوية Pro");
+    expect(n.body).toContain(APPLE_LINE);
+    expect(n.body).not.toContain("دون أي دفعة أخرى");
+  });
+
+  it("account deletion ends every Apple membership locally, without Stripe and without a notice", async () => {
+    apple();
+    expect(await cancelProForDeletion("u1")).toBe(1);
+    noStripe();
+    expect(s().subs[0].status).toBe("ENDED");
+    expect(notifyMock.notify).not.toHaveBeenCalled();
+  });
+
+  it("cancelProNow never calls Stripe for an Apple row, even one that also carries a Stripe id", async () => {
+    apple({ stripeSubscriptionId: "sub_1" });
+    expect(await cancelProNow("ps1", { reason: "admin", adminId: "a1" })).toBe("ended");
+    noStripe();
+    expect(s().subs[0].status).toBe("ENDED");
+  });
+
+  it("applyRefund of the latest Apple Pro payment ends Pro here without Stripe", async () => {
+    apple();
+    addPayment("pay1", new Date(), { provider: "APPLE", appleTransactionId: "2000", providerTxId: "2000" });
+    expect(await applyRefund({ paymentId: "pay1" })).toBe("refunded");
+    noStripe();
+    expect(s().subs[0].status).toBe("ENDED");
+    expect(alert.sendAdminAlert).not.toHaveBeenCalled();
+  });
+});

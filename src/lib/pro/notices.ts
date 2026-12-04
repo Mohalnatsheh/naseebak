@@ -7,6 +7,8 @@ export const PRO_ENDED_BODY = "يمكنك الاشتراك في Pro من جدي�
 /** A renewal payment failed: there is no card update here (Stripe retries), so say what happens and what can be done */
 export const PRO_FAILED_TITLE = "تعذّر تجديد اشتراك Pro";
 export const PRO_FAILED_BODY = "سنحاول الدفع مرة أخرى خلال الأيام القادمة. إن انتهت العضوية يمكنك الاشتراك من جديد ببطاقة أخرى من صفحة عضوية Pro.";
+/** The same for an Apple subscription (DID_FAIL_TO_RENEW): Apple retries, the payment method is changed at Apple */
+export const PRO_FAILED_APPLE_BODY = "تعذّر تجديد اشتراك Pro عبر Apple. حدّث طريقة الدفع في إعدادات Apple.";
 /**
  * A paid Pro invoice that did not make Pro live (QA WEB-PAY-05). The policy refunds such a payment in full, and refunds
  * are made by an admin (owner rule), so the notice promises the team's refund (QA WP2-03). Its credits, granted like any
@@ -38,4 +40,17 @@ export function proLeavePastDueBody(reason: "paused" | "deletion"): string {
   return reason === "paused"
     ? "أوقفت حسابك مؤقتاً بينما لم يكتمل دفع تجديد Pro، فأنهينا العضوية دون أي دفعة أخرى ودون استرداد. يمكنك الاشتراك من جديد بعد إعادة تفعيل حسابك."
     : "طلبت حذف حسابك بينما لم يكتمل دفع تجديد Pro، فأنهينا العضوية دون أي دفعة أخرى ودون استرداد.";
+}
+
+/**
+ * The member paused or asked to delete the account with an Apple Pro subscription: we can't stop Apple's renewal, so the
+ * member is told to cancel it in Apple settings. `ended`: a failing renewal (PAST_DUE) ended Pro here, but Apple may
+ * still charge until it is cancelled there. Title: PRO_LEAVE_APPLE_TITLE, or PRO_ENDED_TITLE when `ended`
+ */
+export const PRO_LEAVE_APPLE_TITLE = "ألغِ تجديد Pro من إعدادات Apple";
+export const PRO_APPLE_CANCEL_LINE = "اشتراك Pro عبر Apple لا يُلغى من نصيبك: ألغِ التجديد من إعدادات Apple → الاشتراكات.";
+export function proLeaveAppleBody(reason: "paused" | "deletion", ended: boolean): string {
+  const what = reason === "paused" ? "أوقفت حسابك مؤقتاً" : "طلبت حذف حسابك";
+  const head = ended ? `${what} بينما لم يكتمل دفع تجديد Pro، فأنهينا العضوية دون استرداد.` : `${what}.`;
+  return `${head} ${PRO_APPLE_CANCEL_LINE}`;
 }

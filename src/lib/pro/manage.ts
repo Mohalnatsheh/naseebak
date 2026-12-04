@@ -3,18 +3,29 @@
  * deletion ends it at once. Stripe is called first and the local row mirrors it after, so a Stripe failure leaves the
  * row as it was. Mock subscriptions (`mock_…`, local `PAYMENTS_MOCK`) only change locally.
  * The `customer.subscription.updated/deleted` webhook that follows finds the row already in that state.
+ * Apple subscriptions (`appleOriginalTransactionId`) are never sent to Stripe: only the member can cancel them, in Apple
+ * settings, so where a Stripe one is cancelled at once an Apple one ends here only.
  */
 import { db } from "@/lib/db";
 import { getStripe } from "@/lib/stripe";
 import { notify } from "@/lib/notify";
 import { currentProSubscription } from "@/lib/pro/status";
-import { PRO_ENDED_BODY, PRO_ENDED_TITLE, PRO_LEAVE_TITLE, proLeaveBody, proLeavePastDueBody } from "@/lib/pro/notices";
+import {
+  PRO_ENDED_BODY,
+  PRO_ENDED_TITLE,
+  PRO_LEAVE_APPLE_TITLE,
+  PRO_LEAVE_TITLE,
+  proLeaveAppleBody,
+  proLeaveBody,
+  proLeavePastDueBody,
+} from "@/lib/pro/notices";
 import { PRO_PAGE_PATH } from "@/lib/pro/plans";
 import { sendAdminAlert } from "@/lib/admin-alert";
 import { formatDate } from "@/lib/countries";
 
-/** A Stripe subscription we may call: real ids only, never a local mock or a missing id */
-function stripeIdOf(sub: { stripeSubscriptionId: string | null }): string | null {
+/** A Stripe subscription we may call: real ids only, never a local mock, a missing id or an Apple subscription */
+function stripeIdOf(sub: { stripeSubscriptionId: string | null; appleOriginalTransactionId: string | null }): string | null {
+  if (sub.appleOriginalTransactionId) return null;
   const id = sub.stripeSubscriptionId;
   return id && !id.startsWith("mock_") ? id : null;
 }
@@ -76,7 +87,7 @@ export async function cancelProNow(
 ): Promise<"ended" | "already" | "not_found"> {
   const sub = await db.proSubscription.findUnique({
     where: { id: subscriptionId },
-    select: { id: true, userId: true, status: true, stripeSubscriptionId: true },
+    select: { id: true, userId: true, status: true, stripeSubscriptionId: true, appleOriginalTransactionId: true },
   });
   if (!sub) return "not_found";
   if (sub.status === "ENDED") return "already";
@@ -104,7 +115,8 @@ export async function cancelProNow(
 
 /**
  * Account deletion: ends every membership of the member that Stripe could still charge, including a PAST_DUE one
- * whose period is over (Stripe keeps retrying it). Throws on a Stripe failure, so that deletion stops and is retried.
+ * whose period is over (Stripe keeps retrying it); an Apple one ends here only. Throws on a Stripe failure, so that
+ * deletion stops and is retried.
  */
 export async function cancelProForDeletion(userId: string): Promise<number> {
   const subs = await db.proSubscription.findMany({
@@ -126,23 +138,31 @@ export async function cancelProForDeletion(userId: string): Promise<number> {
  *
  * A failing renewal (PAST_DUE) is different (QA WP2-05 ruling): `cancel_at_period_end` doesn't stop Stripe retrying the
  * invoice already open, so that membership ends now ("ended"), with no further charge and no refund.
+ *
+ * Apple (spec, 2026-12-04): its renewal can't be stopped from here. A live Apple membership is left as it is ("apple":
+ * Pro until Apple ends it, and Apple's notice of the member turning renewal off sets cancelAtPeriodEnd); a PAST_DUE one
+ * ends here like a Stripe one. Either way the member is told to cancel the renewal in Apple settings.
  */
 export async function stopProRenewalOnLeave(
   userId: string,
   reason: "paused" | "deletion",
-): Promise<"stopped" | "ended" | "none" | "already" | "failed"> {
+): Promise<"stopped" | "ended" | "apple" | "none" | "already" | "failed"> {
   try {
     const pastDue = await db.proSubscription.findMany({
       where: { userId, status: { in: ["PAST_DUE"] } },
-      select: { id: true },
+      select: { id: true, appleOriginalTransactionId: true },
     });
     if (pastDue.length > 0) {
       let ended = false;
+      let apple = false;
       for (const sub of pastDue) {
-        if ((await cancelProNow(sub.id, { reason: "leave" })) === "ended") ended = true;
+        if ((await cancelProNow(sub.id, { reason: "leave" })) !== "ended") continue;
+        ended = true;
+        if (sub.appleOriginalTransactionId) apple = true;
       }
       if (!ended) return "already";
-      await notify({ userId, type: "PAYMENT", title: PRO_ENDED_TITLE, body: proLeavePastDueBody(reason), url: PRO_PAGE_PATH, sms: false }).catch((e) =>
+      const body = apple ? proLeaveAppleBody(reason, true) : proLeavePastDueBody(reason);
+      await notify({ userId, type: "PAYMENT", title: PRO_ENDED_TITLE, body, url: PRO_PAGE_PATH, sms: false }).catch((e) =>
         console.error("[pro] leave notice failed", userId, e),
       );
       return "ended";
@@ -150,6 +170,12 @@ export async function stopProRenewalOnLeave(
     const sub = await currentProSubscription(userId);
     if (!sub) return "none";
     if (sub.cancelAtPeriodEnd) return "already";
+    if (sub.appleOriginalTransactionId) {
+      await notify({ userId, type: "PAYMENT", title: PRO_LEAVE_APPLE_TITLE, body: proLeaveAppleBody(reason, false), url: PRO_PAGE_PATH, sms: false }).catch(
+        (e) => console.error("[pro] leave notice failed", userId, e),
+      );
+      return "apple";
+    }
     await cancelPro(userId);
     const me = await db.user.findUnique({ where: { id: userId }, select: { country: true } });
     const date = formatDate(sub.currentPeriodEnd, me?.country, { year: "numeric", month: "long", day: "numeric" });

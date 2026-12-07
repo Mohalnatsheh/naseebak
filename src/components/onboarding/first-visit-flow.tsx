@@ -11,7 +11,7 @@ import { CandidateDetails } from "@/components/suggestions/candidate-details";
 import { InterestDialog, type IntroPreferenceChoice } from "@/components/suggestions/interest-dialog";
 import { PushSetupFlow } from "@/components/shared/push-setup";
 import { useDashboardData } from "@/contexts/dashboard-context";
-import { forViewer } from "@/lib/gendered-copy";
+import { forPartner, forViewer } from "@/lib/gendered-copy";
 import { describeOption, oppositeGender } from "@/lib/profile-options";
 import { matchesHref } from "@/lib/matches/links";
 import { trackEvent } from "@/lib/analytics";
@@ -188,7 +188,7 @@ export function FirstVisitFlow() {
 
   if (loading || !enabled) {
     return (
-      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-background">
         <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label="جارٍ التحميل" />
       </div>
     );
@@ -200,8 +200,9 @@ export function FirstVisitFlow() {
     </button>
   );
 
+  // z-50 = the dialogs' layer: above the dashboard bars (earlier in the page), under the «مهتم» dialog (a portal, last)
   return (
-    <div dir="rtl" className="fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-background">
+    <div dir="rtl" className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-background">
       <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border/40 bg-background/95 px-4 py-2 backdrop-blur">
         <span className="font-display text-lg text-primary">ابدأ نصيبك</span>
         <div className="flex items-center gap-2">
@@ -242,7 +243,7 @@ export function FirstVisitFlow() {
               <>
                 <p className="text-center text-sm text-muted-foreground">
                   {current.likedYou
-                    ? v("أبدى اهتمامه بك: «مهتم» منك يعني توافقاً فورياً", "أبدى اهتمامه بكِ: «مهتم» منكِ يعني توافقاً فورياً")
+                    ? `${forPartner(gender, "أبدى اهتمامه", "أبدت اهتمامها")} ${v("بك: «مهتم» منك يعني توافقاً فورياً", "بكِ: «مهتم» منكِ يعني توافقاً فورياً")}`
                     : v("اقرأ الملف وقرّر: «مهتم» أو «لا»", "اقرئي الملف وقرّري: «مهتم» أو «لا»")}
                 </p>
                 <div key={current.id} className="animate-appear">
@@ -290,7 +291,8 @@ export function FirstVisitFlow() {
                 <BellRing className="size-7 text-primary" aria-hidden />
               </div>
               <h1 className="font-display text-2xl text-primary">
-                {sent > 0 ? v("أحسنت، بدأت رحلتك", "أحسنتِ، بدأت رحلتكِ") : v("خطوة أخيرة", "خطوة أخيرة")}
+                {/* Not «خطوة أخيرة»: the notifications box below already says it */}
+                {sent > 0 ? v("أحسنت، بدأت رحلتك", "أحسنتِ، بدأت رحلتكِ") : "لا يفوتك أي توافق"}
               </h1>
               <p className="text-muted-foreground">
                 {sent > 0

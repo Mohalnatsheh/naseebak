@@ -29,6 +29,9 @@ const credits = vi.hoisted(() => ({
   recordCredit: vi.fn(),
   notifyRequestCreditsExhausted: vi.fn(),
   notifyInterestCreditsExhausted: vi.fn(),
+  interestChargeNote: vi.fn(async () => undefined),
+  NO_REFUND_NOTE: "no-refund",
+  refundableChargeWhere: { OR: [{ note: null }, { note: { not: "no-refund" } }] },
 }));
 const flags = vi.hoisted(() => ({
   value: { introRequests: true, chat: true, mutualSuggestions: true, creditOnInterest: true },

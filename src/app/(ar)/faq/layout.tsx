@@ -37,7 +37,7 @@ export default async function FaqLayout({
   const faqJsonLd = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: faqsFor(flags.introRequests, flags.chat, flags.creditOnInterest, country, packagePrices, !!flags.freeInterestReply).map((f) => ({
+    mainEntity: faqsFor(flags.introRequests, flags.chat, flags.creditOnInterest, country, packagePrices, !!flags.freeInterestReply, !!flags.noInterestRefund).map((f) => ({
       "@type": "Question",
       name: f.q,
       acceptedAnswer: { "@type": "Answer", text: f.a },

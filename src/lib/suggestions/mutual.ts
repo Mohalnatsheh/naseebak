@@ -16,7 +16,7 @@
  */
 import type { IntroPreference, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { notifyInterestCreditsExhausted, recordCredit, reserveCredits } from "@/lib/credits";
+import { interestChargeNote, NO_REFUND_NOTE, notifyInterestCreditsExhausted, recordCredit, refundableChargeWhere, reserveCredits } from "@/lib/credits";
 import { notify } from "@/lib/notify";
 import { IntroError, noCreditsError } from "@/lib/intro/errors";
 import { createMutualMatch, type MatchOpened } from "@/lib/intro/match";
@@ -244,9 +244,15 @@ export async function refundUnansweredInterests(opts: { userId?: string; now?: D
     try {
       const charged = await db.creditLedger.findFirst({
         where: { userId, reason: "INTEREST", refId: row.id },
-        select: { id: true },
+        select: { id: true, note: true },
       });
       if (!charged) continue;
+      // Charged while refunds were off (`interest_refund_enabled`): never refunded. Stamp it so the
+      // sweeps stop picking it up (the daily job reads 500 rows at a time)
+      if (charged.note === NO_REFUND_NOTE) {
+        await db.suggestion.updateMany({ where: { id: row.id, interestRefundedAt: null }, data: { interestRefundedAt: now } });
+        continue;
+      }
       const done = await db.$transaction(async (tx) => {
         const claim = await tx.suggestion.updateMany({
           where: { id: row.id, interestRefundedAt: null },
@@ -355,7 +361,11 @@ async function checkIntroPreference(
 
 /** Give a «مهتم» charge back on a match lost at the last moment (the row's interestRefundedAt is already set). */
 async function refundLostMatch(userId: string, suggestionId: string): Promise<boolean> {
-  const charged = await db.creditLedger.findFirst({ where: { userId, reason: "INTEREST", refId: suggestionId }, select: { id: true } });
+  // A charge made while refunds were off (`interest_refund_enabled`) is never refunded, here either
+  const charged = await db.creditLedger.findFirst({
+    where: { userId, reason: "INTEREST", refId: suggestionId, ...refundableChargeWhere },
+    select: { id: true },
+  });
   if (!charged) return false;
   // A second-chance card keeps the first «مهتم»'s refund: never give the same charge back twice
   const refunded = await db.creditLedger.findFirst({ where: { userId, reason: "REFUND", refId: suggestionId }, select: { id: true } });
@@ -501,6 +511,8 @@ export async function decideSuggestion(args: {
   const otherDecision = side === "recipient" ? s.candidateDecision : s.recipientDecision;
   const freeReply = introChoice && !!flags.freeInterestReply && otherDecision === "INTERESTED";
   const charge = introChoice && !freeReply;
+  // Switch `interest_refund_enabled` off: this charge is tagged and never refunded (read before the transaction)
+  const chargeNote = charge ? await interestChargeNote() : undefined;
   const preference = introChoice ? args.introPreference : undefined;
   // The phone only words NO_CREDITS: a test account (store review) gets no «اشحن» (`noCreditsError`)
   let myPhone: string | null | undefined;
@@ -541,7 +553,7 @@ export async function decideSuggestion(args: {
         const recorded = await claim(tx);
         if (recorded.count === 0) throw new LostClaim();
         if (!(await reserveCredits(userId, 1, tx))) throw noCreditsError(myPhone);
-        await recordCredit({ userId, delta: -1, reason: "INTEREST", refId: s.id }, tx);
+        await recordCredit({ userId, delta: -1, reason: "INTEREST", refId: s.id, ...(chargeNote && { note: chargeNote }) }, tx);
         if (needsConsent) {
           await tx.parentInfo.updateMany({ where: { userId, shareConsentAt: null }, data: { shareConsentAt: now } });
         }

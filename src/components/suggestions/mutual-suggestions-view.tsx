@@ -100,6 +100,7 @@ export function MutualSuggestionsView({
   nextSuggestionsAt: nextSuggestionsAtProp = null,
   creditOnInterest = false,
   freeInterestReply = false,
+  noInterestRefund = false,
   chatEnabled = true,
   credits = 0,
   topUpOnOpen = false,
@@ -112,6 +113,8 @@ export function MutualSuggestionsView({
   creditOnInterest?: boolean;
   /** Switch free_interest_reply: «مهتم» on a card that already says «أبدى اهتمامه بك» is free, also at 0 credits */
   freeInterestReply?: boolean;
+  /** Switch `interest_refund_enabled` off: the «مهتم» dialog says the credit is never given back */
+  noInterestRefund?: boolean;
   /** Chat switch: the dialog hides the chat choice when off */
   chatEnabled?: boolean;
   /** Balance when the page loaded (from /api/suggestions) */
@@ -1138,6 +1141,7 @@ export function MutualSuggestionsView({
           chatEnabled={chatEnabled}
           guardian={guardian}
           costOnly={!!interestFor && interestFor.kind !== "mutual"}
+          noRefund={noInterestRefund}
           free={!!interestFor && isFreeReply(interestFor)}
           likedYou={!!interestFor?.likedYou}
           onCloseAutoFocus={(e) => {

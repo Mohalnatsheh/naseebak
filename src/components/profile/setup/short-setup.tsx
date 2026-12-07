@@ -12,6 +12,7 @@ import { PageLoading } from "@/components/shared/page-loading";
 import { DealbreakerToggle, Field } from "@/components/profile/form-fields";
 import { FieldControl, checkDraft, initialDraft, isOtherJob, rowKeys, toPatch, type Values } from "@/components/profile/edit/field-control";
 import { SetupDone } from "@/components/profile/setup/setup-done";
+import { FIRST_VISIT_PATH } from "@/lib/first-visit";
 import { COUNTRIES, toCountry, type CountryCode } from "@/lib/countries";
 import { editField, rowKeyOf, type EditCtx, type EditField, type EditShowCtx } from "@/lib/profile-edit-fields";
 import { isEmptyStored } from "@/lib/profile-edit-split";
@@ -443,6 +444,11 @@ export function ShortSetup({ guardianStep }: { guardianStep: boolean }) {
       clearDraft();
       // The dashboard's shared profile still holds the pre-setup copy
       await refreshProfile();
+      // «ابدأ نصيبك» (switch first_visit_flow): how it works and the first cards before anything else
+      if (counts.flags.firstVisitFlow) {
+        router.push(FIRST_VISIT_PATH);
+        return;
+      }
       setDone(true);
     } catch {
       setError("حدث خطأ غير متوقع");

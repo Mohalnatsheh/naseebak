@@ -53,6 +53,7 @@ export async function GET(request: Request) {
         creditOnInterest: flags.creditOnInterest,
         // Answering a card that already says «أبدى اهتمامه بك» is free (switch `free_interest_reply`)
         freeInterestReply: !!flags.freeInterestReply,
+        noInterestRefund: !!flags.noInterestRefund,
         chatEnabled: flags.chat,
         // Why nothing new came, only when there is nothing to show (never "no_candidates" next to open cards)
         emptyReason: total > 0 ? null : emptyReason,

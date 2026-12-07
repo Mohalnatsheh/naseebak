@@ -30,6 +30,11 @@ const DEFAULTS: Record<string, string> = {
   free_interest_reply: "false",
   // At 0 credits «مهتم» stays tappable and opens the «انتهى رصيدك» step, for members who can buy (2026-11-11)
   interest_paywall: "false",
+  // A «مهتم» the other side never answered gives its credit back (2026-12-07 switch, owner). Off = a «مهتم» charged
+  // while off is never refunded, in any case; charges made while on keep their refund (ledger note NO_REFUND_NOTE)
+  interest_refund_enabled: "true",
+  // «ابدأ نصيبك»: once, right after the setup, new members go through how it works and their first cards (2026-12-07)
+  first_visit_flow: "false",
   // Pro membership: gates new sales and offers only, never what a member already paid for
   pro_enabled: "false",
   // Pro members delete a message or clear a chat (hidden from members, never erased)
@@ -124,6 +129,8 @@ export interface CycleFlags {
   todayFirst?: boolean;
   /** Answering «مهتم» on a card the other side already said «مهتم» on costs no credit — only on with credit on interest */
   freeInterestReply?: boolean;
+  /** Switch `interest_refund_enabled` off: a new «مهتم» is never refunded (copy says so) — only with credit on interest */
+  noInterestRefund?: boolean;
   /** Countries whose members are suggested without the score minimum (switches `sa_relaxed_matching`, `lb_relaxed_matching`). «شروط أساسية» still apply */
   relaxedCountries?: string[];
 }
@@ -188,13 +195,23 @@ export async function activeOfferFor(selling: boolean, now: Date = new Date()): 
   return { percent: s.percent, title: s.title, endsAt: s.endsAt!.toISOString() };
 }
 
+/** Refund of an unanswered «مهتم» (`interest_refund_enabled`, Admin → Settings). On unless set to "false" */
+export async function getInterestRefundEnabled(): Promise<boolean> {
+  return (await getSetting("interest_refund_enabled")) !== "false";
+}
+
+/** «ابدأ نصيبك» first-visit page after the setup (`first_visit_flow`, Admin → Settings). Default off */
+export async function getFirstVisitFlow(): Promise<boolean> {
+  return (await getSetting("first_visit_flow")) === "true";
+}
+
 export async function getProEnabled(): Promise<boolean> {
   return (await getSetting("pro_enabled")) === "true";
 }
 
 /** New user cycle switches (Admin → Settings). Both default to off. */
 export async function getCycleFlags(): Promise<CycleFlags> {
-  const [intro, chat, mutual, creditOnInterest, activeFirst, saRelaxed, freeReply, lbRelaxed, likedFirst, activeThree, ageRange, todayFirst] = await Promise.all([
+  const [intro, chat, mutual, creditOnInterest, activeFirst, saRelaxed, freeReply, lbRelaxed, likedFirst, activeThree, ageRange, todayFirst, refund] = await Promise.all([
     getSetting("intro_requests_enabled"),
     getSetting("chat_enabled"),
     getSetting("new_suggestions_flow"),
@@ -207,6 +224,7 @@ export async function getCycleFlags(): Promise<CycleFlags> {
     getSetting("suggest_active_3_days"),
     getSetting("respect_age_range"),
     getSetting("suggest_today_first"),
+    getSetting("interest_refund_enabled"),
   ]);
   const introRequests = intro === "true";
   const mutualSuggestions = introRequests && mutual === "true";
@@ -217,6 +235,7 @@ export async function getCycleFlags(): Promise<CycleFlags> {
     mutualSuggestions,
     creditOnInterest: creditOn,
     freeInterestReply: creditOn && freeReply === "true",
+    noInterestRefund: creditOn && refund === "false",
     activeFirstFeed: mutualSuggestions && activeFirst === "true",
     likedFirstInNew: mutualSuggestions && likedFirst === "true",
     activeThreeDays: mutualSuggestions && activeThree === "true",

@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { closeLegacyInFlight } from "@/lib/suggestions/mutual";
 
 async function state() {
-  const [flags, chatRaw, mutualRaw, creditRaw, activeFirstRaw, saRelaxedRaw, lbRelaxedRaw, freeReplyRaw, paywallRaw, proRaw, chatDeleteRaw, redesignRaw, chatWaRaw, authRedesignRaw, jodRaw, religionRaw, likedFirstRaw, activeThreeRaw, ageRangeRaw, todayFirstRaw, migration] = await Promise.all([
+  const [flags, chatRaw, mutualRaw, creditRaw, activeFirstRaw, saRelaxedRaw, lbRelaxedRaw, freeReplyRaw, paywallRaw, proRaw, chatDeleteRaw, redesignRaw, chatWaRaw, authRedesignRaw, jodRaw, religionRaw, likedFirstRaw, activeThreeRaw, ageRangeRaw, todayFirstRaw, refundRaw, firstVisitRaw, migration] = await Promise.all([
     getCycleFlags(),
     getSetting("chat_enabled"),
     getSetting("new_suggestions_flow"),
@@ -27,6 +27,8 @@ async function state() {
     getSetting("suggest_active_3_days"),
     getSetting("respect_age_range"),
     getSetting("suggest_today_first"),
+    getSetting("interest_refund_enabled"),
+    getSetting("first_visit_flow"),
     db.systemSetting.findUnique({ where: { key: "migration_new_cycle_v1" } }),
   ]);
   return {
@@ -43,6 +45,8 @@ async function state() {
     lbRelaxedMatching: lbRelaxedRaw === "true",
     freeInterestReply: freeReplyRaw === "true",
     interestPaywall: paywallRaw === "true",
+    interestRefund: refundRaw !== "false",
+    firstVisitFlow: firstVisitRaw === "true",
     proEnabled: proRaw === "true",
     chatDeleteEnabled: chatDeleteRaw === "true",
     dashboardRedesign: redesignRaw === "true",
@@ -82,6 +86,10 @@ const schema = z.object({
   freeInterestReply: z.boolean().optional(),
   /** At 0 credits «مهتم» opens the «انتهى رصيدك» step, for members who can buy */
   interestPaywall: z.boolean().optional(),
+  /** An unanswered «مهتم» gives its credit back; off = «مهتم» charged while off are never refunded */
+  interestRefund: z.boolean().optional(),
+  /** «ابدأ نصيبك»: once, after the setup, how it works and the first cards */
+  firstVisitFlow: z.boolean().optional(),
   /** Pro membership: new sales and offers only; members already subscribed keep Pro */
   proEnabled: z.boolean().optional(),
   /** Pro members delete a message or clear a chat; off hides the buttons only, earlier deletions stay hidden */
@@ -141,6 +149,14 @@ export async function PATCH(request: Request) {
     }
     if (parsed.data.interestPaywall !== undefined) {
       await setSetting("interest_paywall", String(parsed.data.interestPaywall));
+    }
+    if (parsed.data.interestRefund !== undefined) {
+      await setSetting("interest_refund_enabled", String(parsed.data.interestRefund));
+      console.log(`[admin settings] interest_refund_enabled=${parsed.data.interestRefund} by ${result.session.user.id}`);
+    }
+    if (parsed.data.firstVisitFlow !== undefined) {
+      await setSetting("first_visit_flow", String(parsed.data.firstVisitFlow));
+      console.log(`[admin settings] first_visit_flow=${parsed.data.firstVisitFlow} by ${result.session.user.id}`);
     }
     if (parsed.data.freeInterestReply !== undefined) {
       await setSetting("free_interest_reply", String(parsed.data.freeInterestReply));

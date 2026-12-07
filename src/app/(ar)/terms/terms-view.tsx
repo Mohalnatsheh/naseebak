@@ -445,9 +445,17 @@ function buildLbSections(coi: boolean, freeReply = false) {
 
 const BUILD_SECTIONS: Record<CountryCode, typeof buildSections> = { JO: buildSections, SA: buildSaSections, LB: buildLbSections };
 
-/** The terms of a country (Pro sections aside). `jod` only changes Jordan's payment line */
-export function termsSectionsFor(country: CountryCode, coi: boolean, freeReply = false, jod = false) {
-  return country === "JO" ? buildSections(coi, freeReply, jod) : BUILD_SECTIONS[country](coi, freeReply);
+/** The «مهتم» refund line of every country's terms (credit on interest) */
+export const INTEREST_REFUND_LINE = "يعود الرصيد إذا انتهت مدة الاقتراح (7 أيام) دون ردّ من الطرف الآخر، ولا يعود إذا كان ردّه بالرفض.";
+/** Its replacement while `interest_refund_enabled` is off */
+export const NO_INTEREST_REFUND_LINE =
+  "لا يُسترد الرصيد المستخدم عند اختيار «مهتم» في أي حال: سواء ردّ الطرف الآخر بالرفض، أو لم يردّ خلال مدة الاقتراح (7 أيام)، أو أُغلق الاقتراح قبل اكتمال التوافق.";
+
+/** The terms of a country (Pro sections aside). `jod` only changes Jordan's payment line; `noRefund` = switch `interest_refund_enabled` off */
+export function termsSectionsFor(country: CountryCode, coi: boolean, freeReply = false, jod = false, noRefund = false) {
+  const sections = country === "JO" ? buildSections(coi, freeReply, jod) : BUILD_SECTIONS[country](coi, freeReply);
+  if (!(coi && noRefund)) return sections;
+  return sections.map((sec) => ({ ...sec, items: sec.items.map((i) => (i === INTEREST_REFUND_LINE ? NO_INTEREST_REFUND_LINE : i)) }));
 }
 
 /** «آخر تحديث» of each country's terms without Pro */
@@ -462,6 +470,7 @@ export function TermsView({
   freeInterestReply = false,
   proSold = { JO: false, SA: false, LB: false },
   jodCharging = false,
+  noInterestRefund = false,
 }: {
   creditOnInterest: boolean;
   freeInterestReply?: boolean;
@@ -469,10 +478,12 @@ export function TermsView({
   proSold?: Record<CountryCode, boolean>;
   /** Switch jod_charging: Jordan's payment line says dinars */
   jodCharging?: boolean;
+  /** Switch interest_refund_enabled off: «مهتم» is never refunded */
+  noInterestRefund?: boolean;
 }) {
   const country = useVisitorCountry();
   const withPro = proSold[country];
-  const sections = withProTerms(termsSectionsFor(country, creditOnInterest, freeInterestReply, jodCharging), withPro);
+  const sections = withProTerms(termsSectionsFor(country, creditOnInterest, freeInterestReply, jodCharging, noInterestRefund), withPro);
   const { ref: introRef, inView: introInView } = useInView(0.15);
   const { ref: sectionsRef, inView: sectionsInView } = useInView(0.1);
   const { ref: contactRef, inView: contactInView } = useInView(0.15);

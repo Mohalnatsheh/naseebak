@@ -10,6 +10,7 @@ vi.mock("@/lib/settings", () => ({
   getCycleFlags: vi.fn(async () => ({ introRequests: sw.introRequests, chat: false, mutualSuggestions: false })),
   getDashboardRedesign: vi.fn(async () => false),
   getAuthRedesignEnabled: vi.fn(async () => false),
+  getFirstVisitFlow: vi.fn(async () => false),
   getReligionEnabled: vi.fn(async () => {
     if (sw.religion === "throw") throw new Error("settings down");
     return sw.religion === "true";

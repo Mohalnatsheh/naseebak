@@ -43,6 +43,8 @@ interface Props {
    * credit, and `onConfirm` gets no preference.
    */
   costOnly?: boolean;
+  /** Switch `interest_refund_enabled` off: the credit line says it is never given back (the choice stays) */
+  noRefund?: boolean;
   /** A reply to someone who already said «مهتم» while `free_interest_reply` is on: no credit, also at 0 */
   free?: boolean;
   /** The other person already said «مهتم»: confirming makes it a match (no "if they're interested too") */
@@ -60,7 +62,7 @@ interface Props {
  * Credit on interest: "مهتم" on a shared suggestion asks how the introduction should start if the
  * interest is mutual — chat here first, or a family introduction straight away (needs guardian consent).
  */
-export function InterestDialog({ open, onOpenChange, partnerGender, credits, chatEnabled, guardian: guardianProp, costOnly = false, free = false, likedYou = false, onConfirm, onCloseAutoFocus }: Props) {
+export function InterestDialog({ open, onOpenChange, partnerGender, credits, chatEnabled, guardian: guardianProp, costOnly = false, noRefund = false, free = false, likedYou = false, onConfirm, onCloseAutoFocus }: Props) {
   const [choice, setChoice] = useState<IntroPreferenceChoice | null>(null);
   // Added here through GuardianQuickForm before the shared data catches up. The form saves only the
   // contact (no share consent): saving it is the consent, sent with the «مهتم» itself and stored by the
@@ -281,7 +283,7 @@ export function InterestDialog({ open, onOpenChange, partnerGender, credits, cha
               <p className="font-semibold text-foreground">{`«مهتم» يستخدم رصيداً واحداً — ${g("رصيدك", "رصيدكِ")} ${credits}`}</p>
               <p className="text-muted-foreground">
                 {/* Older suggestions / received interests have no 7-day window, so no refund applies to them */}
-                {costOnly
+                {costOnly || noRefund
                   ? "لا يُسترجع الرصيد إن لم يكتمل التوافق. التوافق والطلبات والمحادثة بعده مجانية."
                   : "يعود الرصيد إذا انتهت مدة الاقتراح دون ردّ من الطرف الآخر. التوافق والطلبات والمحادثة بعده مجانية."}
               </p>

@@ -46,13 +46,15 @@ describe("NewCycleSettingsCard quick switches", () => {
     });
   }
 
-  it("the free reply and «مهتم» paywall switches are disabled while credit on interest is off", async () => {
+  it("the free reply, paywall, refund and «ابدأ نصيبك» switches are disabled while credit on interest is off", async () => {
     fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ ...base, creditOnInterest: false }) }));
     render(<NewCycleSettingsCard />);
     const sw = await screen.findByRole("switch", { name: "Free «مهتم» reply" });
     await waitFor(() => expect(sw).toBeDisabled());
     expect(screen.getByRole("switch", { name: "«مهتم» at 0 credits opens the paywall" })).toBeDisabled();
-    expect(screen.getAllByText("Turn on credit on interest first.")).toHaveLength(2);
+    expect(screen.getByRole("switch", { name: "Refund an unanswered «مهتم»" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "«ابدأ نصيبك» after the setup (website)" })).toBeDisabled();
+    expect(screen.getAllByText("Turn on credit on interest first.")).toHaveLength(4);
   });
 
   it("shows the Pro chat delete switch", async () => {

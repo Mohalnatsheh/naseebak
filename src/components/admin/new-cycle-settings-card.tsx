@@ -31,6 +31,8 @@ interface State {
   lbRelaxedMatching: boolean;
   freeInterestReply: boolean;
   interestPaywall: boolean;
+  interestRefund: boolean;
+  firstVisitFlow: boolean;
   proEnabled: boolean;
   chatDeleteEnabled: boolean;
   dashboardRedesign: boolean;
@@ -41,7 +43,7 @@ interface State {
   creditsMigratedAt: string | null;
 }
 
-type Key = "introRequests" | "chat" | "mutualSuggestions" | "creditOnInterest" | "activeFirstFeed" | "likedFirstInNew" | "activeThreeDays" | "respectAgeRange" | "todayFirst" | "saRelaxedMatching" | "lbRelaxedMatching" | "freeInterestReply" | "interestPaywall" | "proEnabled" | "chatDeleteEnabled" | "dashboardRedesign" | "chatWhatsappLayout" | "authRedesign" | "jodCharging" | "religionEnabled";
+type Key = "introRequests" | "chat" | "mutualSuggestions" | "creditOnInterest" | "activeFirstFeed" | "likedFirstInNew" | "activeThreeDays" | "respectAgeRange" | "todayFirst" | "saRelaxedMatching" | "lbRelaxedMatching" | "freeInterestReply" | "interestPaywall" | "interestRefund" | "firstVisitFlow" | "proEnabled" | "chatDeleteEnabled" | "dashboardRedesign" | "chatWhatsappLayout" | "authRedesign" | "jodCharging" | "religionEnabled";
 
 /** Admin → Settings: the switches for the new user cycle, in plain words. */
 export function NewCycleSettingsCard() {
@@ -78,7 +80,7 @@ export function NewCycleSettingsCard() {
 
   function toggle(key: Key, value: boolean) {
     // The feed order, Saudi and Lebanese relaxed matching, the free reply and Pro sales are safe to turn off at once: nothing in flight depends on them
-    const quickOff = key === "activeFirstFeed" || key === "likedFirstInNew" || key === "activeThreeDays" || key === "respectAgeRange" || key === "todayFirst" || key === "saRelaxedMatching" || key === "lbRelaxedMatching" || key === "freeInterestReply" || key === "interestPaywall" || key === "proEnabled" || key === "chatDeleteEnabled" || key === "dashboardRedesign" || key === "chatWhatsappLayout" || key === "authRedesign" || key === "jodCharging" || key === "religionEnabled";
+    const quickOff = key === "activeFirstFeed" || key === "likedFirstInNew" || key === "activeThreeDays" || key === "respectAgeRange" || key === "todayFirst" || key === "saRelaxedMatching" || key === "lbRelaxedMatching" || key === "freeInterestReply" || key === "interestPaywall" || key === "interestRefund" || key === "firstVisitFlow" || key === "proEnabled" || key === "chatDeleteEnabled" || key === "dashboardRedesign" || key === "chatWhatsappLayout" || key === "authRedesign" || key === "jodCharging" || key === "religionEnabled";
     if (!value && !quickOff) setConfirmOff(key);
     else if (value && key === "introRequests") setConfirmIntroOn(true);
     else save(key, value);
@@ -135,7 +137,7 @@ export function NewCycleSettingsCard() {
       key: "creditOnInterest" as const,
       icon: Coins,
       title: "Credit on interest",
-      text: "Suggestions are free (10 open at a time, score ≥ 60, best first). Each 'Interested' costs the user 1 credit (refunded if the other side never answers within 7 days); matches, requests and chat are free. A mutual match opens straight into chat or family introduction. Turning it on closes older-style suggestions still waiting for a decision. Needs Simultaneous suggestions on.",
+      text: "Suggestions are free (10 open at a time, score ≥ 60, best first). Each 'Interested' costs the user 1 credit (refunded if the other side never answers within 7 days, while «Refund an unanswered «مهتم»» is on); matches, requests and chat are free. A mutual match opens straight into chat or family introduction. Turning it on closes older-style suggestions still waiting for a decision. Needs Simultaneous suggestions on.",
       on: !!state?.introRequests && !!state?.mutualSuggestions && !!state?.creditOnInterest,
       disabled: !state?.introRequests || !state?.mutualSuggestions,
     },
@@ -153,6 +155,22 @@ export function NewCycleSettingsCard() {
       title: "«مهتم» at 0 credits opens the paywall",
       text: "At 0 credits «مهتم» stays tappable and opens a short «انتهى رصيدك» step with a button to the credit packages, instead of being greyed out. Only for members who can buy: test accounts, countries not selling (Lebanon, Saudi Arabia before prices are approved) and the app while «Payments in the app» is off keep the greyed button. «لا» and the free reply are unchanged. In the app it needs the app version after 1.2.1; older apps keep the greyed button. Needs Credit on interest on.",
       on: !!state?.introRequests && !!state?.mutualSuggestions && !!state?.creditOnInterest && !!state?.interestPaywall,
+      disabled: !state?.introRequests || !state?.mutualSuggestions || !state?.creditOnInterest,
+    },
+    {
+      key: "interestRefund" as const,
+      icon: Coins,
+      title: "Refund an unanswered «مهتم»",
+      text: "On (default): a «مهتم» the other side never answered gives its credit back when the card closes (7 days, or early: block, profile change, engagement, a match lost at the last moment). Off: every «مهتم» made while off is kept, in every case, and never refunded, even if this is turned back on. «مهتم» made while it was on keep their refund. The terms, refund policy, FAQ and the «مهتم» dialog follow the switch. Older app versions still say the credit comes back until they update. Needs Credit on interest on.",
+      on: !!state?.introRequests && !!state?.mutualSuggestions && !!state?.creditOnInterest && !!state?.interestRefund,
+      disabled: !state?.introRequests || !state?.mutualSuggestions || !state?.creditOnInterest,
+    },
+    {
+      key: "firstVisitFlow" as const,
+      icon: Users,
+      title: "«ابدأ نصيبك» after the setup (website)",
+      text: "Once, right after a new member finishes the setup: three short slides on how it works, then their suggestions one card at a time (people active today first) with «مهتم» / «لا» and a credit counter, then a step to turn on notifications. A small «لاحقاً» always lets them leave. Members who finished the setup before this was on never see it. The app is not affected. Needs Credit on interest on.",
+      on: !!state?.introRequests && !!state?.mutualSuggestions && !!state?.creditOnInterest && !!state?.firstVisitFlow,
       disabled: !state?.introRequests || !state?.mutualSuggestions || !state?.creditOnInterest,
     },
     {
@@ -294,7 +312,7 @@ export function NewCycleSettingsCard() {
                 <p className="text-sm text-muted-foreground leading-relaxed">{r.text}</p>
                 {r.disabled && (
                   <p className="text-xs font-medium text-amber-700">
-                    {r.key === "freeInterestReply" || r.key === "interestPaywall"
+                    {r.key === "freeInterestReply" || r.key === "interestPaywall" || r.key === "interestRefund" || r.key === "firstVisitFlow"
                       ? "Turn on credit on interest first."
                       : r.key === "creditOnInterest" || r.key === "activeFirstFeed" || r.key === "likedFirstInNew" || r.key === "activeThreeDays" || r.key === "respectAgeRange" || r.key === "todayFirst" || r.key === "saRelaxedMatching" || r.key === "lbRelaxedMatching"
                         ? "Turn on simultaneous suggestions first."

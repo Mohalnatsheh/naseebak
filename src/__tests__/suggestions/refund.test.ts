@@ -67,6 +67,25 @@ describe("refundUnansweredInterests", () => {
     expect(db.user.update).not.toHaveBeenCalled();
   });
 
+  it("a «مهتم» charged while refunds were off (note no-refund) is never refunded, only stamped", async () => {
+    db.suggestion.findMany.mockResolvedValue([waitingRow()]);
+    db.creditLedger.findFirst.mockResolvedValue({ id: "charge", note: "no-refund" });
+    expect(await refundUnansweredInterests({ now })).toEqual({ refunded: 0 });
+    expect(db.suggestion.updateMany).toHaveBeenCalledWith({
+      where: { id: "s1", interestRefundedAt: null },
+      data: { interestRefundedAt: now },
+    });
+    expect(db.user.update).not.toHaveBeenCalled();
+    expect(db.creditLedger.create).not.toHaveBeenCalled();
+    expect(notifyMod.notify).not.toHaveBeenCalled();
+  });
+
+  it("a «مهتم» charged while refunds were on keeps its refund (no note)", async () => {
+    db.suggestion.findMany.mockResolvedValue([waitingRow()]);
+    db.creditLedger.findFirst.mockResolvedValue({ id: "charge", note: null });
+    expect(await refundUnansweredInterests({ now })).toEqual({ refunded: 1 });
+  });
+
   it("a second run (lazy path vs daily job) refunds nothing", async () => {
     db.suggestion.findMany.mockResolvedValue([waitingRow()]);
     db.suggestion.updateMany.mockResolvedValue({ count: 0 });

@@ -429,14 +429,23 @@ const FAQ_SETS: Record<CountryCode, { base: typeof baseFaqs; newCycle: AnswerSet
   },
 };
 
+/** The «مهتم» refund sentence of each country's credits answer, and what it says while refunds are off */
+const FAQ_REFUND: Record<CountryCode, { on: string; off: string }> = {
+  JO: { on: "ويعود الرصيد إذا انتهت مدة الاقتراح (7 أيام) دون ردّ من الطرف الآخر.", off: "ولا يُسترد رصيد «مهتم» في أي حال، ردّ الطرف الآخر أو لم يردّ." },
+  SA: { on: "ويعود الرصيد إذا انتهت مدة الاقتراح (7 أيام) دون ردّ من الطرف الآخر.", off: "ولا يُسترد رصيد «مهتم» في أي حال، ردّ الطرف الآخر أو لم يردّ." },
+  LB: { on: "والرصيد بيرجع إذا خلصت مدة الاقتراح (7 أيام) بلا ردّ من الطرف التاني.", off: "ورصيد «مهتم» ما بيرجع بأي حال، ردّ الطرف التاني أو ما ردّ." },
+};
+
 /** FAQ for the visitor's country (Jordan = the original answers) */
 /** `freeReply`: switch `free_interest_reply` (only with credit on interest) adds the free-reply line */
-export function faqsFor(newCycle: boolean, chat: boolean, creditOnInterest = false, country: CountryCode = "JO", prices?: PackagePrices | null, freeReply = false) {
+/** `noRefund`: switch `interest_refund_enabled` off (only with credit on interest) — the answers say «مهتم» is never refunded */
+export function faqsFor(newCycle: boolean, chat: boolean, creditOnInterest = false, country: CountryCode = "JO", prices?: PackagePrices | null, freeReply = false, noRefund = false) {
   const set = FAQ_SETS[country];
   const overrides: Record<number, string> = newCycle
     ? { ...set.newCycle(chat, prices), ...(creditOnInterest ? set.creditOnInterest(chat, prices) : {}) }
     : {};
   const withFree = (a: string) =>
     creditOnInterest && freeReply ? a.replace(set.credit.plain, set.credit.withFreeReply) : a;
-  return set.base.map((f) => (overrides[f.id] ? { ...f, a: withFree(overrides[f.id]) } : f));
+  const withRefund = (a: string) => (creditOnInterest && noRefund ? a.replace(FAQ_REFUND[country].on, FAQ_REFUND[country].off) : a);
+  return set.base.map((f) => (overrides[f.id] ? { ...f, a: withRefund(withFree(overrides[f.id])) } : f));
 }

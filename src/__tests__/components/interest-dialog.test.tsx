@@ -21,6 +21,18 @@ function setup(over: Partial<Props> = {}) {
 }
 
 describe("InterestDialog", () => {
+  it("refunds off (noRefund): says the credit is never given back and keeps the chat/family choice", () => {
+    setup({ noRefund: true });
+    expect(screen.getByText(/لا يُسترجع الرصيد/)).toBeInTheDocument();
+    expect(screen.queryByText(/يعود الرصيد/)).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /محادثة هنا أولاً/ })).toBeInTheDocument();
+  });
+
+  it("refunds on (default): says the credit comes back when nobody answers", () => {
+    setup();
+    expect(screen.getByText(/يعود الرصيد/)).toBeInTheDocument();
+  });
+
   it("requires a choice", async () => {
     const { onConfirm, confirm } = setup();
     expect(confirm()).toBeDisabled();

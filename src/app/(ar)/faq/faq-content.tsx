@@ -26,6 +26,7 @@ export function FaqContent({
   chat,
   creditOnInterest = false,
   freeInterestReply = false,
+  noInterestRefund = false,
   country = "JO",
   prices,
 }: {
@@ -33,12 +34,13 @@ export function FaqContent({
   chat: boolean;
   creditOnInterest?: boolean;
   freeInterestReply?: boolean;
+  noInterestRefund?: boolean;
   /** Visitor's country (answers, phone wording, prices) */
   country?: CountryCode;
   /** Prices set in Admin → Countries */
   prices?: PackagePrices | null;
 }) {
-  const faqs = faqsFor(newCycle, chat, creditOnInterest, country, prices, freeInterestReply);
+  const faqs = faqsFor(newCycle, chat, creditOnInterest, country, prices, freeInterestReply, noInterestRefund);
   const [activeCategory, setActiveCategory] = useState("all");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const { ref: faqRef, inView: faqInView } = useInView(0.1);

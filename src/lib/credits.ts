@@ -6,10 +6,12 @@
  * Credit-on-interest mode (switch `credit_on_interest`): "مهتم" on a suggestion costs 1 credit
  * (reason INTEREST); "لا" is free. Refunded (REFUND) only when the suggestion closes with the other
  * side never answering (`refundUnansweredInterests` in suggestions/mutual.ts), never after a "لا".
+ * Switch `interest_refund_enabled` off (2026-12-07): a "مهتم" charged while it is off carries
+ * NO_REFUND_NOTE on its INTEREST row and is never refunded, in any case, even after the switch is back on.
  */
 import { db } from "@/lib/db";
 import { notify } from "@/lib/notify";
-import { getCycleFlags } from "@/lib/settings";
+import { getCycleFlags, getInterestRefundEnabled } from "@/lib/settings";
 import { isTestPhone } from "@/lib/test-accounts";
 import type { CreditReason } from "@prisma/client";
 
@@ -41,6 +43,17 @@ export async function reserveCredits(
   });
   return res.count === 1;
 }
+
+/** Ledger note on an INTEREST charge made while `interest_refund_enabled` is off: that charge is never refunded */
+export const NO_REFUND_NOTE = "no-refund";
+
+/** The note for a new «مهتم» charge: NO_REFUND_NOTE while refunds are off, else none */
+export async function interestChargeNote(): Promise<string | undefined> {
+  return (await getInterestRefundEnabled()) ? undefined : NO_REFUND_NOTE;
+}
+
+/** A charge that may be refunded: no INTEREST row tagged NO_REFUND_NOTE (Prisma: a NULL note must match too) */
+export const refundableChargeWhere = { OR: [{ note: null }, { note: { not: NO_REFUND_NOTE } }] };
 
 export interface CreditEntry {
   userId: string;

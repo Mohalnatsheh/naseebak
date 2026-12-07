@@ -17,12 +17,13 @@ const db = vi.hoisted(() => {
 const matchMod = vi.hoisted(() => ({ createMutualMatch: vi.fn() }));
 const notifyMod = vi.hoisted(() => ({ notify: vi.fn(), notifyMany: vi.fn() }));
 const flags = vi.hoisted(() => ({ value: { introRequests: true, chat: true, mutualSuggestions: true, creditOnInterest: false } }));
+const refund = vi.hoisted(() => ({ on: true }));
 const requestsMod = vi.hoisted(() => ({ setGuardianConsent: vi.fn() }));
 const autoMod = vi.hoisted(() => ({ autoSuggestForUser: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db }));
 vi.mock("@/lib/intro/match", () => matchMod);
 vi.mock("@/lib/notify", () => notifyMod);
-vi.mock("@/lib/settings", () => ({ getCycleFlags: vi.fn(async () => flags.value) }));
+vi.mock("@/lib/settings", () => ({ getCycleFlags: vi.fn(async () => flags.value), getInterestRefundEnabled: vi.fn(async () => refund.on) }));
 vi.mock("@/lib/intro/requests", () => requestsMod);
 vi.mock("@/lib/matching/auto-suggest", () => autoMod);
 
@@ -672,6 +673,17 @@ describe("decideSuggestion: free «مهتم» reply (free_interest_reply)", () =
     const res = await reply();
     expect(res).toEqual({ match: false, creditsLeft: 2 });
     expect(db.creditLedger.create).toHaveBeenCalledWith({ data: { userId: "u1", delta: -1, reason: "INTEREST", refId: "s1" } });
+  });
+
+  it("refund switch off: the «مهتم» charge is tagged so it is never refunded", async () => {
+    refund.on = false;
+    try {
+      db.suggestion.findUnique.mockResolvedValueOnce(row()).mockResolvedValueOnce(row({ recipientDecision: "INTERESTED" }));
+      await reply();
+      expect(db.creditLedger.create).toHaveBeenCalledWith({ data: { userId: "u1", delta: -1, reason: "INTEREST", refId: "s1", note: "no-refund" } });
+    } finally {
+      refund.on = true;
+    }
   });
 
   it("switch off: the reply is charged as before", async () => {

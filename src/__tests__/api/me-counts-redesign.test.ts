@@ -22,6 +22,7 @@ vi.mock("@/lib/settings", () => ({
   getDashboardRedesign: settings.getDashboardRedesign,
   getAuthRedesignEnabled: async () => false,
   getFirstVisitFlow: async () => false,
+  getHomeWaitingDeck: async () => false,
   getReligionEnabled: vi.fn(async () => false),
 }));
 vi.mock("@/lib/chat/service", () => ({ chatHousekeepingForUser: vi.fn(async () => {}) }));

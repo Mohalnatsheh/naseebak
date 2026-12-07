@@ -33,6 +33,8 @@ interface State {
   interestPaywall: boolean;
   interestRefund: boolean;
   firstVisitFlow: boolean;
+  unmatchedFirst: boolean;
+  homeWaitingDeck: boolean;
   proEnabled: boolean;
   chatDeleteEnabled: boolean;
   dashboardRedesign: boolean;
@@ -43,7 +45,7 @@ interface State {
   creditsMigratedAt: string | null;
 }
 
-type Key = "introRequests" | "chat" | "mutualSuggestions" | "creditOnInterest" | "activeFirstFeed" | "likedFirstInNew" | "activeThreeDays" | "respectAgeRange" | "todayFirst" | "saRelaxedMatching" | "lbRelaxedMatching" | "freeInterestReply" | "interestPaywall" | "interestRefund" | "firstVisitFlow" | "proEnabled" | "chatDeleteEnabled" | "dashboardRedesign" | "chatWhatsappLayout" | "authRedesign" | "jodCharging" | "religionEnabled";
+type Key = "introRequests" | "chat" | "mutualSuggestions" | "creditOnInterest" | "activeFirstFeed" | "likedFirstInNew" | "activeThreeDays" | "respectAgeRange" | "todayFirst" | "saRelaxedMatching" | "lbRelaxedMatching" | "freeInterestReply" | "interestPaywall" | "interestRefund" | "firstVisitFlow" | "unmatchedFirst" | "homeWaitingDeck" | "proEnabled" | "chatDeleteEnabled" | "dashboardRedesign" | "chatWhatsappLayout" | "authRedesign" | "jodCharging" | "religionEnabled";
 
 /** Admin → Settings: the switches for the new user cycle, in plain words. */
 export function NewCycleSettingsCard() {
@@ -80,7 +82,7 @@ export function NewCycleSettingsCard() {
 
   function toggle(key: Key, value: boolean) {
     // The feed order, Saudi and Lebanese relaxed matching, the free reply and Pro sales are safe to turn off at once: nothing in flight depends on them
-    const quickOff = key === "activeFirstFeed" || key === "likedFirstInNew" || key === "activeThreeDays" || key === "respectAgeRange" || key === "todayFirst" || key === "saRelaxedMatching" || key === "lbRelaxedMatching" || key === "freeInterestReply" || key === "interestPaywall" || key === "interestRefund" || key === "firstVisitFlow" || key === "proEnabled" || key === "chatDeleteEnabled" || key === "dashboardRedesign" || key === "chatWhatsappLayout" || key === "authRedesign" || key === "jodCharging" || key === "religionEnabled";
+    const quickOff = key === "activeFirstFeed" || key === "likedFirstInNew" || key === "activeThreeDays" || key === "respectAgeRange" || key === "todayFirst" || key === "saRelaxedMatching" || key === "lbRelaxedMatching" || key === "freeInterestReply" || key === "interestPaywall" || key === "interestRefund" || key === "firstVisitFlow" || key === "unmatchedFirst" || key === "homeWaitingDeck" || key === "proEnabled" || key === "chatDeleteEnabled" || key === "dashboardRedesign" || key === "chatWhatsappLayout" || key === "authRedesign" || key === "jodCharging" || key === "religionEnabled";
     if (!value && !quickOff) setConfirmOff(key);
     else if (value && key === "introRequests") setConfirmIntroOn(true);
     else save(key, value);
@@ -171,6 +173,22 @@ export function NewCycleSettingsCard() {
       title: "«ابدأ نصيبك» after the setup (website)",
       text: "Once, right after a new member finishes the setup: three short slides on how it works, then their suggestions one card at a time (people active today first) with «مهتم» / «لا» and a credit counter, then a step to turn on notifications. A small «لاحقاً» always lets them leave. Members who finished the setup before this was on never see it. The app is not affected. Needs Credit on interest on.",
       on: !!state?.introRequests && !!state?.mutualSuggestions && !!state?.creditOnInterest && !!state?.firstVisitFlow,
+      disabled: !state?.introRequests || !state?.mutualSuggestions || !state?.creditOnInterest,
+    },
+    {
+      key: "homeWaitingDeck" as const,
+      icon: Users,
+      title: "Home: answer «مهتمون بك» one card at a time (website)",
+      text: "On the home page, the people who already said «مهتم» to the member show one full card at a time with «مهتم» / «لا» (people seen recently first), instead of a row of small avatars. A «مهتم» back is an instant match (free while the free reply is on), with «افتح المحادثة» when a chat opens. The suggestions page is unchanged. The app is not affected. Needs Credit on interest on.",
+      on: !!state?.introRequests && !!state?.mutualSuggestions && !!state?.creditOnInterest && !!state?.homeWaitingDeck,
+      disabled: !state?.introRequests || !state?.mutualSuggestions || !state?.creditOnInterest,
+    },
+    {
+      key: "unmatchedFirst" as const,
+      icon: ListOrdered,
+      title: "New cards to people with no match first",
+      text: "Inside each score level, new cards go first to people with no match yet, then to people with matches but no open chat, then to people in an open chat (after «people active today first» when that is on). Nobody is left out; only who gets a card first changes. Works in the current app and the website. Needs Credit on interest on.",
+      on: !!state?.introRequests && !!state?.mutualSuggestions && !!state?.creditOnInterest && !!state?.unmatchedFirst,
       disabled: !state?.introRequests || !state?.mutualSuggestions || !state?.creditOnInterest,
     },
     {
@@ -312,7 +330,7 @@ export function NewCycleSettingsCard() {
                 <p className="text-sm text-muted-foreground leading-relaxed">{r.text}</p>
                 {r.disabled && (
                   <p className="text-xs font-medium text-amber-700">
-                    {r.key === "freeInterestReply" || r.key === "interestPaywall" || r.key === "interestRefund" || r.key === "firstVisitFlow"
+                    {r.key === "freeInterestReply" || r.key === "interestPaywall" || r.key === "interestRefund" || r.key === "firstVisitFlow" || r.key === "unmatchedFirst" || r.key === "homeWaitingDeck"
                       ? "Turn on credit on interest first."
                       : r.key === "creditOnInterest" || r.key === "activeFirstFeed" || r.key === "likedFirstInNew" || r.key === "activeThreeDays" || r.key === "respectAgeRange" || r.key === "todayFirst" || r.key === "saRelaxedMatching" || r.key === "lbRelaxedMatching"
                         ? "Turn on simultaneous suggestions first."

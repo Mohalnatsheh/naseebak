@@ -35,6 +35,11 @@ const DEFAULTS: Record<string, string> = {
   interest_refund_enabled: "true",
   // «ابدأ نصيبك»: once, right after the setup, new members go through how it works and their first cards (2026-12-07)
   first_visit_flow: "false",
+  // New cards go first to people with no match yet, then no open chat (2026-12-07): a woman with no match yet turned a
+  // man's «مهتم» into a match ≈53% of the time, with an open chat ≈45%
+  suggest_unmatched_first: "false",
+  // Home «مهتمون بك» as a one-card-at-a-time deck with «مهتم» / «لا» (website, 2026-12-07)
+  home_waiting_deck: "false",
   // Pro membership: gates new sales and offers only, never what a member already paid for
   pro_enabled: "false",
   // Pro members delete a message or clear a chat (hidden from members, never erased)
@@ -131,6 +136,8 @@ export interface CycleFlags {
   freeInterestReply?: boolean;
   /** Switch `interest_refund_enabled` off: a new «مهتم» is never refunded (copy says so) — only with credit on interest */
   noInterestRefund?: boolean;
+  /** New cards: people with no match yet first, then no open chat (`suggest_unmatched_first`) — only with credit on interest */
+  unmatchedFirst?: boolean;
   /** Countries whose members are suggested without the score minimum (switches `sa_relaxed_matching`, `lb_relaxed_matching`). «شروط أساسية» still apply */
   relaxedCountries?: string[];
 }
@@ -200,6 +207,11 @@ export async function getInterestRefundEnabled(): Promise<boolean> {
   return (await getSetting("interest_refund_enabled")) !== "false";
 }
 
+/** Home «مهتمون بك» deck (`home_waiting_deck`, Admin → Settings). Default off */
+export async function getHomeWaitingDeck(): Promise<boolean> {
+  return (await getSetting("home_waiting_deck")) === "true";
+}
+
 /** «ابدأ نصيبك» first-visit page after the setup (`first_visit_flow`, Admin → Settings). Default off */
 export async function getFirstVisitFlow(): Promise<boolean> {
   return (await getSetting("first_visit_flow")) === "true";
@@ -211,7 +223,7 @@ export async function getProEnabled(): Promise<boolean> {
 
 /** New user cycle switches (Admin → Settings). Both default to off. */
 export async function getCycleFlags(): Promise<CycleFlags> {
-  const [intro, chat, mutual, creditOnInterest, activeFirst, saRelaxed, freeReply, lbRelaxed, likedFirst, activeThree, ageRange, todayFirst, refund] = await Promise.all([
+  const [intro, chat, mutual, creditOnInterest, activeFirst, saRelaxed, freeReply, lbRelaxed, likedFirst, activeThree, ageRange, todayFirst, refund, unmatchedFirst] = await Promise.all([
     getSetting("intro_requests_enabled"),
     getSetting("chat_enabled"),
     getSetting("new_suggestions_flow"),
@@ -225,6 +237,7 @@ export async function getCycleFlags(): Promise<CycleFlags> {
     getSetting("respect_age_range"),
     getSetting("suggest_today_first"),
     getSetting("interest_refund_enabled"),
+    getSetting("suggest_unmatched_first"),
   ]);
   const introRequests = intro === "true";
   const mutualSuggestions = introRequests && mutual === "true";
@@ -236,6 +249,7 @@ export async function getCycleFlags(): Promise<CycleFlags> {
     creditOnInterest: creditOn,
     freeInterestReply: creditOn && freeReply === "true",
     noInterestRefund: creditOn && refund === "false",
+    unmatchedFirst: creditOn && unmatchedFirst === "true",
     activeFirstFeed: mutualSuggestions && activeFirst === "true",
     likedFirstInNew: mutualSuggestions && likedFirst === "true",
     activeThreeDays: mutualSuggestions && activeThree === "true",

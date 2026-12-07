@@ -7,6 +7,7 @@ import { useDashboardData } from "@/contexts/dashboard-context";
 import { cn, arabicCount } from "@/lib/utils";
 import { GuardianConsentCard } from "@/components/intro/guardian-consent-card";
 import { NextStepCard } from "@/components/dashboard/next-step-card";
+import { HomeWaitingDeck } from "@/components/dashboard/home-waiting-deck";
 import { PollCard } from "@/components/engagement/poll-card";
 import { LoadError } from "@/components/shared/load-error";
 import { MemberAvatar } from "@/components/shared/member-avatar";
@@ -241,6 +242,10 @@ export function HomeV2() {
                 </Link>
               }
             >
+              {/* Switch home_waiting_deck: answer them here, one card at a time */}
+              {counts.flags.homeWaitingDeck ? (
+                <HomeWaitingDeck items={interested ?? []} />
+              ) : (
               <ul className="grid grid-cols-3 gap-2 rounded-2xl border border-border/60 bg-card px-2 py-3 md:grid-cols-5">
                 {people.map((p, i) => (
                   <li key={p.id} data-person className={cn(i >= INTERESTED_PHONE && "max-md:hidden")}>
@@ -252,6 +257,7 @@ export function HomeV2() {
                   </li>
                 ))}
               </ul>
+              )}
               {freeReply && (
                 <p className="mt-2 px-1 text-caption text-muted-ink">{g("ردّك بـ«مهتم» على من اهتم بك مجاني.", "ردّكِ بـ«مهتم» على من اهتم بكِ مجاني.")}</p>
               )}

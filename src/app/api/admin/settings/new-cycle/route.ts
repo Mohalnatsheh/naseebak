@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { closeLegacyInFlight } from "@/lib/suggestions/mutual";
 
 async function state() {
-  const [flags, chatRaw, mutualRaw, creditRaw, activeFirstRaw, saRelaxedRaw, lbRelaxedRaw, freeReplyRaw, paywallRaw, proRaw, chatDeleteRaw, redesignRaw, chatWaRaw, authRedesignRaw, jodRaw, religionRaw, likedFirstRaw, activeThreeRaw, ageRangeRaw, todayFirstRaw, refundRaw, firstVisitRaw, migration] = await Promise.all([
+  const [flags, chatRaw, mutualRaw, creditRaw, activeFirstRaw, saRelaxedRaw, lbRelaxedRaw, freeReplyRaw, paywallRaw, proRaw, chatDeleteRaw, redesignRaw, chatWaRaw, authRedesignRaw, jodRaw, religionRaw, likedFirstRaw, activeThreeRaw, ageRangeRaw, todayFirstRaw, refundRaw, firstVisitRaw, unmatchedRaw, deckRaw, migration] = await Promise.all([
     getCycleFlags(),
     getSetting("chat_enabled"),
     getSetting("new_suggestions_flow"),
@@ -29,6 +29,8 @@ async function state() {
     getSetting("suggest_today_first"),
     getSetting("interest_refund_enabled"),
     getSetting("first_visit_flow"),
+    getSetting("suggest_unmatched_first"),
+    getSetting("home_waiting_deck"),
     db.systemSetting.findUnique({ where: { key: "migration_new_cycle_v1" } }),
   ]);
   return {
@@ -47,6 +49,8 @@ async function state() {
     interestPaywall: paywallRaw === "true",
     interestRefund: refundRaw !== "false",
     firstVisitFlow: firstVisitRaw === "true",
+    unmatchedFirst: unmatchedRaw === "true",
+    homeWaitingDeck: deckRaw === "true",
     proEnabled: proRaw === "true",
     chatDeleteEnabled: chatDeleteRaw === "true",
     dashboardRedesign: redesignRaw === "true",
@@ -90,6 +94,10 @@ const schema = z.object({
   interestRefund: z.boolean().optional(),
   /** «ابدأ نصيبك»: once, after the setup, how it works and the first cards */
   firstVisitFlow: z.boolean().optional(),
+  /** New cards: people with no match yet first, then no open chat */
+  unmatchedFirst: z.boolean().optional(),
+  /** Home «مهتمون بك» as a one-card deck with «مهتم» / «لا» */
+  homeWaitingDeck: z.boolean().optional(),
   /** Pro membership: new sales and offers only; members already subscribed keep Pro */
   proEnabled: z.boolean().optional(),
   /** Pro members delete a message or clear a chat; off hides the buttons only, earlier deletions stay hidden */
@@ -157,6 +165,14 @@ export async function PATCH(request: Request) {
     if (parsed.data.firstVisitFlow !== undefined) {
       await setSetting("first_visit_flow", String(parsed.data.firstVisitFlow));
       console.log(`[admin settings] first_visit_flow=${parsed.data.firstVisitFlow} by ${result.session.user.id}`);
+    }
+    if (parsed.data.unmatchedFirst !== undefined) {
+      await setSetting("suggest_unmatched_first", String(parsed.data.unmatchedFirst));
+      console.log(`[admin settings] suggest_unmatched_first=${parsed.data.unmatchedFirst} by ${result.session.user.id}`);
+    }
+    if (parsed.data.homeWaitingDeck !== undefined) {
+      await setSetting("home_waiting_deck", String(parsed.data.homeWaitingDeck));
+      console.log(`[admin settings] home_waiting_deck=${parsed.data.homeWaitingDeck} by ${result.session.user.id}`);
     }
     if (parsed.data.freeInterestReply !== undefined) {
       await setSetting("free_interest_reply", String(parsed.data.freeInterestReply));

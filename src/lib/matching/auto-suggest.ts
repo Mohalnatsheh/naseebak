@@ -211,6 +211,49 @@ export function orderForSlots<T extends { score: number }>(list: T[], isFull: (i
 }
 
 /**
+ * Switch `suggest_unmatched_first` (2026-12-07): how taken a candidate already is. 0 = no match yet, 1 = matches but no
+ * open chat, 2 = an open chat (ACTIVE, not run out). Jordan, men's «مهتم» in the 30 days to 2026-12-07: a woman with no
+ * match yet ended in a match ≈53% of the time, with an open chat ≈45%.
+ */
+export async function matchLevels(ids: string[], now: Date = new Date()): Promise<Map<string, number>> {
+  const levels = new Map<string, number>();
+  if (ids.length === 0) return levels;
+  const either = { OR: [{ femaleId: { in: ids } }, { maleId: { in: ids } }] };
+  const [matches, chats] = await Promise.all([
+    db.mutualMatch.findMany({ where: either, select: { femaleId: true, maleId: true } }),
+    db.conversation.findMany({
+      where: { status: "ACTIVE", expiresAt: { gt: now }, match: either },
+      select: { match: { select: { femaleId: true, maleId: true } } },
+    }),
+  ]);
+  const wanted = new Set(ids);
+  for (const m of matches) for (const id of [m.femaleId, m.maleId]) if (wanted.has(id)) levels.set(id, Math.max(levels.get(id) ?? 0, 1));
+  for (const c of chats) for (const id of [c.match.femaleId, c.match.maleId]) if (wanted.has(id)) levels.set(id, 2);
+  return levels;
+}
+
+/**
+ * Switch `suggest_unmatched_first`: inside `orderForSlots`' groups (70%+ first, a free slot first), people with no match
+ * yet come first, then people with matches but no open chat, then people in an open chat; score order inside. Stable.
+ */
+export function unmatchedFirstOrder<T extends { score: number }>(
+  list: T[],
+  isFull: (id: string) => boolean,
+  level: (id: string) => number,
+  idOf: (item: T) => string,
+): T[] {
+  const weak = (r: T) => Number(r.score < PREFERRED_SCORE);
+  return list
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) =>
+      weak(a.r) - weak(b.r) ||
+      Number(isFull(idOf(a.r))) - Number(isFull(idOf(b.r))) ||
+      level(idOf(a.r)) - level(idOf(b.r)) ||
+      a.i - b.i)
+    .map((x) => x.r);
+}
+
+/**
  * Switch `respect_age_range`: below this many open cards, the gap may be filled with people outside either age range,
  * so a member with a narrow range is never left with a short «جديدة»
  */
@@ -555,6 +598,11 @@ async function generate(userId: string): Promise<SuggestOutcome> {
       // full list (G53, production: 300 of 698 hidden)
       const full = (id: string) => (busy.get(id) ?? 0) >= MAX_OPEN_SUGGESTIONS;
       ranked = orderForSlots(ranked, full, (r) => r.candidate.id);
+      // `suggest_unmatched_first`: people with no match / no open chat first (today-first below keeps this order inside its groups)
+      if (flags.unmatchedFirst) {
+        const levels = await matchLevels(ids);
+        ranked = unmatchedFirstOrder(ranked, full, (id) => levels.get(id) ?? 0, (r) => r.candidate.id);
+      }
     } else {
       const busy = await weeklyCounts(ids, weekAgo);
       ranked = ranked.filter((r) => (busy.get(r.candidate.id) ?? 0) < WEEKLY_FREE_SUGGESTIONS);

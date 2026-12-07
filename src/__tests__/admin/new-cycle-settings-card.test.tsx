@@ -54,7 +54,7 @@ describe("NewCycleSettingsCard quick switches", () => {
     expect(screen.getByRole("switch", { name: "«مهتم» at 0 credits opens the paywall" })).toBeDisabled();
     expect(screen.getByRole("switch", { name: "Refund an unanswered «مهتم»" })).toBeDisabled();
     expect(screen.getByRole("switch", { name: "«ابدأ نصيبك» after the setup (website)" })).toBeDisabled();
-    expect(screen.getAllByText("Turn on credit on interest first.")).toHaveLength(4);
+    expect(screen.getAllByText("Turn on credit on interest first.")).toHaveLength(6);
   });
 
   it("shows the Pro chat delete switch", async () => {

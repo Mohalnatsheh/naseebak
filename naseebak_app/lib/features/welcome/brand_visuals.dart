@@ -210,7 +210,7 @@ class _AuthHeroState extends State<AuthHero> with WidgetsBindingObserver {
     final subtitle = widget.subtitle;
     // Light status-bar icons over the navy hero (sign-in, sign-up, code)
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: AppSystemBars.navyTop,
       child: ClipPath(
       clipper: _CurveClipper(),
       child: NightBackdrop(

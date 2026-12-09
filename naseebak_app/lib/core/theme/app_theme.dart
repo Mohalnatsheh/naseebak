@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Brand palette: deep navy + warm gold on a calm off-white. One token sheet shared with the website's `@theme`
 /// (design review P1-1): the same names and values on both.
@@ -217,6 +218,7 @@ class AppTheme {
         labelSmall: AppText.caption.copyWith(color: AppColors.muted),
       ),
       appBarTheme: const AppBarTheme(
+        systemOverlayStyle: AppSystemBars.onLight,
         backgroundColor: AppColors.offWhite,
         foregroundColor: AppColors.ink,
         elevation: 0,
@@ -358,4 +360,40 @@ class AppTheme {
       ),
     );
   }
+}
+
+/// The system bars, edge to edge (Android 15+ always, and every version since 1.7.0): both bars are transparent and the
+/// page shows under them; only their icons follow what is under them. Never Flutter's stock `SystemUiOverlayStyle.light`
+/// / `.dark`: they paint the navigation bar black, so the 3-button bar sat half over a white page with white icons.
+/// Android keeps its contrast scrim behind 3-button navigation (`systemNavigationBarContrastEnforced`).
+abstract final class AppSystemBars {
+  /// Light page: dark icons in both bars
+  static const onLight = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: Brightness.dark,
+    systemNavigationBarContrastEnforced: true,
+  );
+
+  /// Navy at the top, light page below (sign-in, sign-up, code): light status icons, dark navigation icons
+  static const navyTop = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: Brightness.dark,
+    systemNavigationBarContrastEnforced: true,
+  );
+
+  /// All navy (splash, intro): light icons in both bars
+  static const onNavy = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: Brightness.light,
+    systemNavigationBarContrastEnforced: true,
+  );
 }

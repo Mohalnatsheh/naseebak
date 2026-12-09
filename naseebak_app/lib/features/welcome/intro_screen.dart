@@ -103,7 +103,7 @@ class _IntroScreenState extends ConsumerState<IntroScreen> {
       },
       // Light status-bar icons over the navy pages (QA A-L02: they were dark on navy)
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: AppSystemBars.onNavy,
       child: Scaffold(
       backgroundColor: AppColors.navyDeep,
       body: NightBackdrop(

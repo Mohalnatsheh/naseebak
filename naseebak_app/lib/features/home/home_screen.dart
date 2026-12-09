@@ -183,7 +183,7 @@ class HomeScreen extends ConsumerWidget {
     return Scaffold(
       // Light page under a light status bar: dark clock and icons
       body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent),
+        value: AppSystemBars.onLight,
         child: SafeArea(
           bottom: false,
           child: RefreshIndicator(

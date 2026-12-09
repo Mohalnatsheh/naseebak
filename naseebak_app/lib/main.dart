@@ -12,6 +12,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/theme/app_theme.dart';
 import 'app/app.dart';
 import 'app/providers.dart';
 import 'core/analytics/analytics.dart';
@@ -30,6 +31,11 @@ Future<void> main() async {
   unawaited(sweepVoiceFilesAtStart());
   // Designed for phones held upright (also set in AndroidManifest / Info.plist)
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  // Edge-to-edge on every Android version, as Android 15+ already forces for apps targeting SDK 35+ (Play Console,
+  // 2026-12-09: «Edge-to-edge may not display for all users»): one layout to handle and test everywhere. Screens keep
+  // clear of the system bars through Scaffold / SafeArea insets.
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(AppSystemBars.onLight);
   await initializeDateFormatting('ar');
   // Western digits everywhere (the date picker and every DateFormat in Arabic)
   DateFormat.useNativeDigitsByDefaultFor('ar', false);

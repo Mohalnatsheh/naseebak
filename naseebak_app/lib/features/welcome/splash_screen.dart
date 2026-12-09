@@ -80,7 +80,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
     final failed = auth.status == AuthStatus.restoreFailed;
     final done = ref.watch(splashDoneProvider);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: AppSystemBars.onNavy,
       child: Scaffold(
       backgroundColor: AppColors.navyDeep,
       body: NightBackdrop(

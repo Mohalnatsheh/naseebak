@@ -20,6 +20,7 @@ import '../chat/chat_models.dart';
 import 'widgets/home_block_header.dart';
 import 'widgets/home_chats_block.dart';
 import 'widgets/home_interested_card.dart';
+import 'widgets/home_waiting_deck.dart';
 import 'widgets/home_load_error_row.dart';
 import 'widgets/home_suggestion_card.dart';
 import 'widgets/home_tiles.dart';
@@ -75,13 +76,14 @@ final _homeCountsResync = Provider<_Once>((ref) {
 /// The space under each home block
 const _gap = SizedBox(height: AppSpace.xl);
 
-/// «مهتمون بك» on home: the first people of the «interested» tab (shared suggestions only). Reloads with the counts,
-/// so an answer given on the suggestions tab (which refreshes them) shows here too.
+/// «مهتمون بك» on home: the first page of the «interested» tab (shared suggestions only): the list shows three, the deck
+/// (switch home_waiting_deck) goes through all of them. Reloads with the counts, so an answer given on the suggestions
+/// tab (which refreshes them) shows here too.
 final homeInterestedProvider = FutureProvider<List<FeedItem>>((ref) async {
   final counts = await _homeCounts(ref);
   if (!counts.flags.mutualSuggestions) return const [];
   final page = await ref.watch(suggestionsRepositoryProvider).feed(FeedTab.interested);
-  return page.items.take(homeInterestedCardsShown).toList();
+  return page.items;
 });
 
 /// «طلب تعارف» counted the Arabic way (the website's `requestsWaiting`)
@@ -145,15 +147,19 @@ class HomeScreen extends ConsumerWidget {
               ..invalidate(homeSuggestionsProvider),
           ),
         );
+        void retryInterested() => ref
+          ..invalidate(countsProvider)
+          ..invalidate(homeInterestedProvider);
         sections.add(
-          HomeInterestedCards(
-            items: interested,
-            onRetry: () => ref
-              ..invalidate(countsProvider)
-              ..invalidate(homeInterestedProvider),
-            female: female,
-            freeReply: c.flags.freeInterestReply,
-          ),
+          // Switch home_waiting_deck: answer them here, one card at a time (the website's HomeWaitingDeck)
+          c.flags.homeWaitingDeck
+              ? HomeWaitingDeck(items: interested, counts: c, female: female, onRetry: retryInterested)
+              : HomeInterestedCards(
+                  items: interested,
+                  onRetry: retryInterested,
+                  female: female,
+                  freeReply: c.flags.freeInterestReply,
+                ),
         );
       }
       final chatOn = c.flags.chat || c.hasChats;

@@ -14,6 +14,7 @@ class CycleFlags {
     this.freeInterestReply = false,
     this.noInterestRefund = false,
     this.firstVisitFlow = false,
+    this.homeWaitingDeck = false,
   });
 
   factory CycleFlags.fromJson(Map<String, dynamic> j) => CycleFlags(
@@ -24,6 +25,7 @@ class CycleFlags {
         freeInterestReply: asBool(j['freeInterestReply']) ?? false,
         noInterestRefund: asBool(j['noInterestRefund']) ?? false,
         firstVisitFlow: asBool(j['firstVisitFlow']) ?? false,
+        homeWaitingDeck: asBool(j['homeWaitingDeck']) ?? false,
       );
 
   final bool introRequests;
@@ -40,6 +42,9 @@ class CycleFlags {
 
   /// Switch first_visit_flow: «ابدأ نصيبك» right after the setup. Missing (older server) = false
   final bool firstVisitFlow;
+
+  /// Switch home_waiting_deck: home's «مهتمون بك» answers them one card at a time. Missing (older server) = false
+  final bool homeWaitingDeck;
 }
 
 /// `GET /api/me/counts`

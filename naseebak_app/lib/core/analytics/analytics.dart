@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../push/push_service.dart';
+import '../routing/current_route.dart';
 
 /// Funnel analytics (Firebase / Google Analytics property of the `naseebak-app` project): where members drop off
 /// between sign-up and a family introduction. Never names, phones or messages — only steps, choices and the member id.
@@ -68,7 +69,7 @@ final analyticsProvider = Provider<AppAnalytics>((ref) => AppAnalytics(ref.watch
 void trackScreens(GoRouter router, AppAnalytics analytics) {
   String? last;
   void report() {
-    final route = router.state.fullPath;
+    final route = currentRoutePattern(router);
     if (route == null || route.isEmpty || route == last) return;
     last = route;
     analytics.screen(route);

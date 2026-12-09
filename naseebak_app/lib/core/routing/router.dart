@@ -24,6 +24,8 @@ import '../../features/matches/matches_screen.dart';
 import '../../features/notifications/mark_page_read.dart';
 import '../../features/chat/last_chat.dart';
 import '../../features/notifications/notifications_screen.dart';
+import '../../features/onboarding/first_visit.dart';
+import '../../features/onboarding/first_visit_screen.dart';
 import '../../features/onboarding/setup_screen.dart';
 import '../../features/pro/pro_repository.dart' show proReturnProvider;
 import '../../features/pro/pro_screen.dart';
@@ -43,6 +45,7 @@ import '../../features/welcome/splash_screen.dart';
 import '../../features/welcome/welcome_state.dart';
 import '../analytics/analytics.dart';
 import '../auth/auth_controller.dart';
+import 'current_route.dart';
 import 'route_observer.dart';
 
 /// Where the member must be, given the session and the picked country (null = stay).
@@ -55,6 +58,7 @@ String? guardRedirect({
   required AuthState auth,
   bool splashDone = true,
   bool introSeen = true,
+  bool firstVisit = false,
 }) {
   if (!splashDone) return location == '/splash' ? null : '/splash';
   if (auth.status == AuthStatus.suspended) return location == '/suspended' ? null : '/suspended';
@@ -83,6 +87,8 @@ String? guardRedirect({
         return location == '/onboarding' || location == '/profile/guardian' ? null : '/onboarding';
       }
       const entry = ['/splash', '/intro', '/country', '/paused', '/suspended', '/onboarding'];
+      // Setup just finished with «ابدأ نصيبك» on (firstVisitPendingProvider): the guided first visit, not home
+      if (location == '/onboarding' && firstVisit) return firstVisitPath;
       if (onAuth || entry.contains(location)) return '/home';
       return null;
   }
@@ -146,6 +152,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         auth: ref.read(authControllerProvider),
         splashDone: ref.read(splashDoneProvider),
         introSeen: ref.read(introSeenProvider),
+        firstVisit: ref.read(firstVisitPendingProvider),
       );
 
   // A link while the app is open and ready (signed in, past setup): opened like a notice tap, over the screen the
@@ -160,13 +167,8 @@ final routerProvider = Provider<GoRouter>((ref) {
     // Back from a Pro checkout: the Pro screen (already on top) learns whether it was paid or cancelled
     final proReturn = proReturnOf(uri);
     if (proReturn != null) ref.read(proReturnProvider.notifier).state = proReturn;
-    String current;
-    try {
-      current = router.state.uri.path;
-    } catch (_) {
-      // No screen yet
-      current = '/splash';
-    }
+    // No screen yet: as if on the splash
+    final current = currentRoutePath(router) ?? '/splash';
     if (guard('/home') != null || guard(current) != null || !_inApp(current)) {
       pendingLink = route;
       return true;
@@ -244,6 +246,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/paused', builder: (_, _) => const PausedScreen()),
       GoRoute(path: '/suspended', builder: (_, _) => const SuspendedScreen()),
       GoRoute(path: '/onboarding', builder: (_, _) => const SetupScreen()),
+      GoRoute(path: firstVisitPath, builder: (_, _) => const FirstVisitScreen()),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(shell: shell),
         branches: [

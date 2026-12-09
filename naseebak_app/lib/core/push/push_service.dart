@@ -11,6 +11,7 @@ import '../../features/home/counts.dart';
 import '../../features/notifications/notifications_screen.dart';
 import '../routing/router.dart';
 import '../theme/app_theme.dart';
+import '../routing/current_route.dart';
 
 /// True once `Firebase.initializeApp()` worked in `main()` (needs android/app/google-services.json).
 /// False in tests and in builds without Firebase: push is then simply off.
@@ -215,7 +216,7 @@ class PushService with WidgetsBindingObserver {
     final n = m.notification;
     if (n == null) return;
     final url = m.data['url'] as String?;
-    if (url != null && _ref.read(routerProvider).state.uri.toString() == appRouteForLink(url: url)) return;
+    if (url != null && currentRouteUri(_ref.read(routerProvider))?.toString() == appRouteForLink(url: url)) return;
     final tag = n.android?.tag ?? m.collapseKey ?? m.threadId;
     _local.show(
       id: foregroundNoticeId(tag: tag, messageId: m.messageId, title: n.title, body: n.body),

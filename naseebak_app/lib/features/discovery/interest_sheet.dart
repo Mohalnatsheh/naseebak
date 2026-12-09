@@ -8,6 +8,29 @@ import '../home/gendered_copy.dart';
 import '../profile/guardian_form.dart' show GuardianSaved;
 import 'suggestion_models.dart';
 
+/// Errors the member fixes inside the «مهتم» sheet (the website's DIALOG_ERRORS)
+const interestSheetErrorCodes = {'GUARDIAN_REQUIRED', 'CONSENT_REQUIRED', 'PREFERENCE_REQUIRED', 'DISABLED', 'NO_CREDITS'};
+
+/// A 4xx on «مهتم» that nothing in the sheet can fix: the card closed meanwhile (answered, expired, blocked)
+bool interestCardClosed(ApiException e) {
+  final status = e.statusCode;
+  if (status == null || status < 400 || status >= 500) return e.kind == ApiErrorKind.notFound;
+  if (interestSheetErrorCodes.contains(e.code)) return false;
+  return !const {
+    ApiErrorKind.unauthorized,
+    ApiErrorKind.deactivated,
+    ApiErrorKind.suspended,
+    ApiErrorKind.rateLimited,
+    ApiErrorKind.noCredits,
+  }.contains(e.kind);
+}
+
+/// What happens to the credit of a «مهتم» that never becomes a match (switch interest_refund, `noInterestRefund`).
+/// The server does every refund; this only words it, the same in the sheet, the credits screen and «ابدأ نصيبك».
+String interestRefundLine({required bool noRefund}) => noRefund
+    ? 'لا يُسترجع الرصيد إن لم يكتمل التوافق. التوافق والطلبات والمحادثة بعده مجانية.'
+    : 'يعود الرصيد إذا انتهت مدة الاقتراح دون ردّ من الطرف الآخر. التوافق والطلبات والمحادثة بعده مجانية.';
+
 /// «مهتم» on a shared suggestion: choose how to get to know each other, then send.
 /// Stays open (busy) until the server answers and shows fixable errors inside.
 class InterestSheet extends StatefulWidget {
@@ -25,6 +48,8 @@ class InterestSheet extends StatefulWidget {
     this.free = false,
     this.likedYou = false,
     this.closeOnNoCredits = false,
+    this.noRefund = false,
+    this.closeOnCardClosed = false,
   });
 
   final String firstName;
@@ -52,6 +77,13 @@ class InterestSheet extends StatefulWidget {
   /// The «مهتم» paywall applies (switch interest_paywall, a member who can buy): NO_CREDITS closes the sheet with the
   /// [ApiException] so the caller opens the «انتهى رصيدك» step, instead of an error line here
   final bool closeOnNoCredits;
+
+  /// Switch interest_refund off (`noInterestRefund`): the credit line says it is not refunded
+  final bool noRefund;
+
+  /// Any 4xx the sheet cannot fix ([interestCardClosed]) closes it with the [ApiException], not only a 404 («ابدأ
+  /// نصيبك» moves on to the next card)
+  final bool closeOnCardClosed;
 
   /// A [DecisionResult] when sent, the [ApiException] when the card is gone (404: the sheet closes so the
   /// card can leave the list), null when dismissed.
@@ -106,7 +138,7 @@ class _InterestSheetState extends State<InterestSheet> {
     } on ApiException catch (e) {
       if (!mounted) return;
       // Closed meanwhile (expired, the other side said «لا», blocked): nothing to fix here
-      if (e.kind == ApiErrorKind.notFound) {
+      if (e.kind == ApiErrorKind.notFound || (widget.closeOnCardClosed && interestCardClosed(e))) {
         Navigator.of(context).pop(e);
         return;
       }
@@ -203,16 +235,19 @@ class _InterestSheetState extends State<InterestSheet> {
               InfoBanner(
                 key: const Key('free-reply-note'),
                 tone: BannerTone.success,
-                text: 'الرد بـ«مهتم» مجاني، ولن يُخصم شيء من ${widget.viewerFemale ? 'رصيدكِ' : 'رصيدك'}.',
+                // The website's dialog: the free reply, then what stays free after it
+                text: 'الرد بـ«مهتم» مجاني\n'
+                    'لن يُخصم شيء من ${widget.viewerFemale ? 'رصيدكِ' : 'رصيدك'}، والتوافق والطلبات والمحادثة بعده مجانية.',
                 icon: Icons.favorite_outline,
               ),
             ] else if (widget.creditOnInterest) ...[
               const SizedBox(height: 12),
               InfoBanner(
                 key: const Key('interest-balance'),
-                // The balance on its own line, never split from its number
-                text: 'يُخصم رصيد واحد عند إرسال «مهتم».'
-                    '${_credits != null ? '\n${widget.viewerFemale ? 'رصيدكِ' : 'رصيدك'}\u00A0الحالي:\u00A0$_credits' : ''}',
+                // The website's dialog: the cost with the balance (never split from its number), then the refund rule
+                text: '«مهتم» يستخدم رصيداً واحداً'
+                    '${_credits != null ? ' — ${widget.viewerFemale ? 'رصيدكِ' : 'رصيدك'}\u00A0$_credits' : ''}\n'
+                    '${interestRefundLine(noRefund: widget.noRefund)}',
                 icon: Icons.account_balance_wallet_outlined,
               ),
             ],

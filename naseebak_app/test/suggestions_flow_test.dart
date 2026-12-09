@@ -305,7 +305,7 @@ void main() {
       expect(find.text('رصيدك لا يكفي'), findsOneWidget);
       expect(h.container.read(authControllerProvider).me!.credits, 0);
       // The sheet's balance line follows (never «17» next to «رصيد غير كافٍ»)
-      expect(find.textContaining('رصيدكِ\u00A0الحالي:\u00A00'), findsOneWidget);
+      expect(find.textContaining('رصيدكِ\u00A00'), findsOneWidget);
     });
 
     testWidgets('the balance changed elsewhere: a refresh brings it, and 0 locks «مهتم»', (tester) async {

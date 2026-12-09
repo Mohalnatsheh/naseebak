@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../home/counts.dart';
+import '../../core/routing/current_route.dart';
 
 /// Opening a screen marks the notifications that lead to it as read, like the website
 /// (`POST /api/notifications/read-for-page`, same mapping as a notification's link), so the bell matches what the
@@ -50,7 +51,8 @@ class _MarkPageReadState extends ConsumerState<MarkPageRead> {
 
   /// Back on this tab (switched to, or a screen on top closed): mark again
   void _onRoute() {
-    final visible = _router?.state.uri.path == widget.tab;
+    final router = _router;
+    final visible = router != null && currentRoutePath(router) == widget.tab;
     if (visible && !_visible) _mark();
     _visible = visible;
   }

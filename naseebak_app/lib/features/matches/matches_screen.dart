@@ -15,6 +15,7 @@ import '../pro/pro_badge.dart';
 import 'match_models.dart';
 import 'matches_repository.dart';
 import 'safety_actions.dart';
+import '../../core/routing/current_route.dart';
 
 /// «توافقاتي»: mutual matches, newest first.
 class MatchesScreen extends ConsumerStatefulWidget {
@@ -52,7 +53,8 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> with WidgetsBindi
   /// This screen stays alive in the shell (IndexedStack): a match made on the suggestions tab, by the partner (a
   /// push) or answered elsewhere shows when the tab is shown again (audit I3), like the suggestions screen
   void _onRoute() {
-    final visible = _router?.state.uri.path == '/matches';
+    final router = _router;
+    final visible = router != null && currentRoutePath(router) == '/matches';
     if (visible && !_visible) Future.microtask(() => mounted ? _load() : null);
     _visible = visible;
   }
@@ -61,7 +63,7 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> with WidgetsBindi
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed || !mounted) return;
-    final shown = _router == null ? TickerMode.valuesOf(context).enabled : _router!.state.uri.path == '/matches';
+    final shown = _router == null ? TickerMode.valuesOf(context).enabled : currentRoutePath(_router!) == '/matches';
     if (shown) _load();
   }
 

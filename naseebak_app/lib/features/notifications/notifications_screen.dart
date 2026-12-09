@@ -14,6 +14,7 @@ import '../../shared/widgets/brand_kit.dart';
 import '../../shared/widgets/common.dart';
 import '../discovery/suggestion_models.dart';
 import '../home/counts.dart';
+import '../../core/routing/current_route.dart';
 
 class AppNotification {
   const AppNotification({
@@ -68,7 +69,7 @@ void openAppRoute(GoRouter router, String route) {
   final target = Uri.parse(route);
   final tab = target.queryParameters['tab'];
   if (target.path == '/suggestions' && tab != null) feedTabRequest.ask(FeedTabX.parse(tab));
-  if (router.state.uri.toString() == route) return;
+  if (currentRouteUri(router)?.toString() == route) return;
   if (appTabRoots.contains(Uri.parse(route).path)) {
     router.go(route);
     return;

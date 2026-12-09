@@ -17,6 +17,7 @@ import '../country_selection/country.dart';
 import '../country_selection/country_providers.dart';
 import '../home/counts.dart';
 import '../home/gendered_copy.dart';
+import 'first_visit.dart';
 import '../auth/me.dart';
 import '../profile/guardian_form.dart';
 import '../profile/preferences_screen.dart';
@@ -453,6 +454,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       final key = _stepKey;
       if (key != null) await container.read(sharedPreferencesProvider).remove(key);
       container.read(analyticsProvider).setupCompleted();
+      // «ابدأ نصيبك» (switch first_visit_flow): read before the counts are dropped below; the router leaves the setup
+      // for it once `me` says complete. Unknown switches (counts never loaded) = today's way home
+      final firstVisit = await _firstVisitOn(container);
+      container.read(firstVisitPendingProvider.notifier).set(firstVisit);
       container.invalidate(countsProvider);
       // The profile loaded at the start of the setup is stale now. The home card keeps the provider
       // alive, so without this «تعديل ملفي» showed the saved fields as empty until a restart.
@@ -485,6 +490,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       }
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// Whether «ابدأ نصيبك» follows the setup: the switches already read, or read now (a failure is «no»)
+  static Future<bool> _firstVisitOn(ProviderContainer container) async {
+    final known = container.read(countsProvider).valueOrNull;
+    if (known != null) return known.flags.firstVisitFlow;
+    try {
+      final counts = await container.read(countsProvider.future).timeout(const Duration(seconds: 5));
+      return counts.flags.firstVisitFlow;
+    } catch (_) {
+      return false;
     }
   }
 

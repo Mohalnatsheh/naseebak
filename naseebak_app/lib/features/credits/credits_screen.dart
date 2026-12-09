@@ -375,6 +375,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
         ? (ref.watch(paymentHistoryProvider).valueOrNull?.items ?? const <PaymentRecord>[]).take(3).toList()
         : const <PaymentRecord>[];
     final creditOnInterest = flags?.creditOnInterest ?? false;
+    final noRefund = flags?.noInterestRefund ?? false;
     final apple = ref.watch(appleIapProvider);
     return Scaffold(
       appBar: AppBar(
@@ -418,8 +419,8 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
                   child: ErrorView(error: e, onRetry: () => ref.invalidate(plansProvider)),
                 ),
                 data: (p) => apple
-                    ? _appleBuyingSection(p, creditOnInterest: creditOnInterest)
-                    : _buyingSection(p, creditOnInterest: creditOnInterest),
+                    ? _appleBuyingSection(p, creditOnInterest: creditOnInterest, noRefund: noRefund)
+                    : _buyingSection(p, creditOnInterest: creditOnInterest, noRefund: noRefund),
               ),
             const SizedBox(height: AppSpace.md),
             Padding(
@@ -452,7 +453,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
   }
 
   /// The sale banner, «شراء رصيد» and the payment note
-  Widget _buyingSection(Plans p, {required bool creditOnInterest}) {
+  Widget _buyingSection(Plans p, {required bool creditOnInterest, required bool noRefund}) {
     final offer = p.purchasesEnabled ? p.offer : null;
     final lowest = lowestRatePackageId(p.packages);
     return Column(
@@ -483,9 +484,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
               child: Text(
-                creditOnInterest
-                    ? 'الدفع بالبطاقة عبر Stripe. يُعاد الرصيد إن لم يصل ردّ وانتهى الاقتراح.'
-                    : 'الدفع بالبطاقة عبر Stripe.',
+                creditOnInterest ? 'الدفع بالبطاقة عبر Stripe. ${creditRefundNote(noRefund: noRefund)}' : 'الدفع بالبطاقة عبر Stripe.',
                 style: AppText.caption.copyWith(color: AppColors.muted),
               ),
             ),
@@ -497,7 +496,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
 
   /// «شراء رصيد» sold by the App Store: the packs Apple sells, at Apple's price. No sale offer (Apple purchases never
   /// get its gift), no struck or dollar price, no Stripe note.
-  Widget _appleBuyingSection(Plans p, {required bool creditOnInterest}) {
+  Widget _appleBuyingSection(Plans p, {required bool creditOnInterest, required bool noRefund}) {
     final products = ref.watch(appleProductsProvider(appleProductsKey(p.packages.map((k) => k.appleProductId))));
     return products.when(
       loading: () => const Padding(
@@ -545,7 +544,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> with WidgetsBindi
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
                   child: Text(
-                    'يُعاد الرصيد إن لم يصل ردّ وانتهى الاقتراح.',
+                    creditRefundNote(noRefund: noRefund),
                     style: AppText.caption.copyWith(color: AppColors.muted),
                   ),
                 ),
@@ -953,6 +952,10 @@ class _PaymentHistoryScreenState extends ConsumerState<PaymentHistoryScreen> {
     );
   }
 }
+
+/// The short refund note under the packages (switch interest_refund, `noInterestRefund`)
+String creditRefundNote({required bool noRefund}) =>
+    noRefund ? 'لا يُسترجع الرصيد إن لم يكتمل التوافق.' : 'يُعاد الرصيد إن لم يصل ردّ وانتهى الاقتراح.';
 
 /// What a credit buys, following the switches like the website's payments page (`creditLine`): never
 /// says requests cost credit while «مهتم» is what costs, and adds the free reply while it is on.

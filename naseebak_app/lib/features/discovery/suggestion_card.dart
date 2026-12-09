@@ -28,6 +28,8 @@ class SuggestionCard extends StatelessWidget {
     this.creditNote,
     this.onBlock,
     this.onReport,
+    this.showAnswers = true,
+    this.showStatus = true,
   });
 
   final FeedItem item;
@@ -61,6 +63,12 @@ class SuggestionCard extends StatelessWidget {
   final VoidCallback? onBlock;
   final VoidCallback? onReport;
 
+  /// False: no «مهتم» / «لا» on the card («ابدأ نصيبك» pins its own under it)
+  final bool showAnswers;
+
+  /// False: no status pill («أبدت اهتمامها بك», «متاح حتى …»): «ابدأ نصيبك» says it in the line above, like the website
+  final bool showStatus;
+
   @override
   Widget build(BuildContext context) {
     final c = item.candidate;
@@ -71,7 +79,7 @@ class SuggestionCard extends StatelessWidget {
     final short = MediaQuery.sizeOf(context).height < 700;
     final facts = short ? all.take(4).toList() : all;
     final menu = onBlock != null || onReport != null;
-    final status = suggestionStatus(item, tab, candidateFemale: candidateFemale);
+    final status = showStatus ? suggestionStatus(item, tab, candidateFemale: candidateFemale) : null;
     final about = short ? '' : c.aboutMe?.trim() ?? '';
     final gap = short ? AppSpace.sm : AppSpace.md;
     return PressScale(
@@ -137,7 +145,7 @@ class SuggestionCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (actionable) ...[
+                  if (actionable && showAnswers) ...[
                     if (creditNote != null) ...[
                       Text(creditNote!, style: AppText.caption.copyWith(color: AppColors.muted)),
                       const SizedBox(height: AppSpace.sm),

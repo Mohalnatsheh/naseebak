@@ -22,8 +22,9 @@ class SuggestionsRepository {
     return text == null || text.isEmpty ? null : text;
   }
 
-  Future<FeedPage> feed(FeedTab tab, {int page = 1}) async {
-    final j = await _api.get('/api/suggestions/feed', query: {'tab': tab.apiName, 'page': page});
+  /// [topUp]: `topup=1`, the server adds new cards first (only «جديدة» uses it)
+  Future<FeedPage> feed(FeedTab tab, {int page = 1, bool topUp = false}) async {
+    final j = await _api.get('/api/suggestions/feed', query: {'tab': tab.apiName, 'page': page, if (topUp) 'topup': 1});
     return FeedPage(items: asMapList(j['items']).map(FeedItem.fromJson).toList(), page: PageInfo.fromJson(j));
   }
 

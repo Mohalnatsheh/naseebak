@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import 'json.dart';
+
 /// What went wrong, independent of the exact HTTP status.
 enum ApiErrorKind {
   /// No answer from the server (offline, timeout, DNS…)
@@ -104,7 +106,7 @@ class ApiException implements Exception {
     if (body is Map) map = Map<String, dynamic>.from(body);
     final code = map?['code'] is String ? map!['code'] as String : null;
     final error = map?['error'];
-    final message = error is String && error.trim().isNotEmpty ? error : _fallbackMessage(status);
+    final message = error is String && error.trim().isNotEmpty ? wellFormedUtf16(error) : _fallbackMessage(status);
     return ApiException(
       kind: kindFor(status, code),
       message: message,

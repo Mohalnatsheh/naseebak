@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/network/json.dart';
 import 'chat_models.dart';
 
 /// What a chat room shows at once when it opens, before the network answers.
@@ -103,7 +104,7 @@ abstract class ChatCache {
           mine: true,
           state: SendState.failed,
           nonce: nonce,
-          error: f['error'] is String ? f['error'] as String : null,
+          error: f['error'] is String ? wellFormedUtf16(f['error'] as String) : null,
           filtered: f['filtered'] == true,
           maybeSent: f['maybeSent'] == true,
           // A failed reply keeps its quote: «إعادة الإرسال» still sends `replyToId`

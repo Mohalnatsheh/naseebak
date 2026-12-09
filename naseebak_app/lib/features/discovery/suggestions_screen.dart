@@ -28,6 +28,7 @@ import 'suggestion_card.dart';
 import 'suggestion_models.dart';
 import 'suggestions_repository.dart';
 import '../notifications/notifications_screen.dart';
+import '../../core/routing/current_route.dart';
 
 /// «اقتراحاتي»: new / interested in me / waiting, from `GET /api/suggestions/feed`.
 class SuggestionsScreen extends ConsumerStatefulWidget {
@@ -102,7 +103,8 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> with Sing
 
   /// Back on this tab (switched to, or a screen on top closed): top up again
   void _onRoute() {
-    final visible = _router?.state.uri.path == '/suggestions';
+    final router = _router;
+    final visible = router != null && currentRoutePath(router) == '/suggestions';
     if (visible && !_visible) Future.microtask(_topUp);
     _visible = visible;
   }
@@ -634,6 +636,7 @@ class _FeedListState extends ConsumerState<FeedList> with AutomaticKeepAliveClie
             credits: me?.credits,
             canRecharge: ref.read(rechargeShownProvider),
             closeOnNoCredits: _paywall(counts),
+            noRefund: (counts?.flags.noInterestRefund ?? false) || widget.meta.noInterestRefund,
             guardianConsented: counts?.guardianConsented ?? false,
             viewerFemale: me?.isFemale ?? false,
             onNoCredits: () => ref.read(authControllerProvider.notifier).updateCredits(0),

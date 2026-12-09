@@ -12,6 +12,8 @@ class CycleFlags {
     this.mutualSuggestions = false,
     this.creditOnInterest = false,
     this.freeInterestReply = false,
+    this.noInterestRefund = false,
+    this.firstVisitFlow = false,
   });
 
   factory CycleFlags.fromJson(Map<String, dynamic> j) => CycleFlags(
@@ -20,6 +22,8 @@ class CycleFlags {
         mutualSuggestions: asBool(j['mutualSuggestions']) ?? false,
         creditOnInterest: asBool(j['creditOnInterest']) ?? false,
         freeInterestReply: asBool(j['freeInterestReply']) ?? false,
+        noInterestRefund: asBool(j['noInterestRefund']) ?? false,
+        firstVisitFlow: asBool(j['firstVisitFlow']) ?? false,
       );
 
   final bool introRequests;
@@ -29,6 +33,13 @@ class CycleFlags {
 
   /// Switch free_interest_reply: «مهتم» on a card that already says «أبدى اهتمامه بك» costs nothing, also at 0
   final bool freeInterestReply;
+
+  /// Switch interest_refund off: a «مهتم» the other side never answered is not refunded. Missing (older server) = false
+  /// (refunded, as before). The server does every refund; the app only words it.
+  final bool noInterestRefund;
+
+  /// Switch first_visit_flow: «ابدأ نصيبك» right after the setup. Missing (older server) = false
+  final bool firstVisitFlow;
 }
 
 /// `GET /api/me/counts`

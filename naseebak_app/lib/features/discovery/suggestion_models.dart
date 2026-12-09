@@ -163,6 +163,7 @@ class SuggestionsMeta {
     this.credits,
     this.emptyReason,
     this.nextSuggestionsAt,
+    this.noInterestRefund = false,
   });
 
   factory SuggestionsMeta.fromJson(Map<String, dynamic> j) => SuggestionsMeta(
@@ -170,6 +171,7 @@ class SuggestionsMeta {
         credits: asInt(j['credits']),
         emptyReason: asString(j['emptyReason']),
         nextSuggestionsAt: asDate(j['nextSuggestionsAt']),
+        noInterestRefund: asBool(j['noInterestRefund']) ?? false,
       );
 
   final bool mutualView;
@@ -178,6 +180,9 @@ class SuggestionsMeta {
   /// `weekly_cap` | `no_candidates` | `pending` | null
   final String? emptyReason;
   final DateTime? nextSuggestionsAt;
+
+  /// Switch interest_refund off (mutual view only). Missing (older server) = false
+  final bool noInterestRefund;
 }
 
 class FeedPage {

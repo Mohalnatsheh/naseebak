@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/network/json.dart';
 
 /// Splits a Server-Sent Events byte stream into events (one per blank line). Only events that carry `data:`
 /// count; `:` heartbeat comments are dropped.
@@ -54,7 +55,7 @@ class ChatLiveEvent {
     try {
       final j = jsonDecode(raw);
       if (j is! Map) return const ChatLiveEvent(null, null);
-      final name = j['name'] is String ? j['name'] as String : null;
+      final name = j['name'] is String ? wellFormedUtf16(j['name'] as String) : null;
       Object? data = j['data'];
       if (data is String) {
         try {

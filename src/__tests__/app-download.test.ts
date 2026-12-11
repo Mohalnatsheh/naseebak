@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAndroidUserAgent, playStoreHref } from "@/lib/app-download";
+import { appDownloadLink, appStoreKind, isAndroidUserAgent, playStoreHref } from "@/lib/app-download";
 
 const PLAY = "https://play.google.com/store/apps/details?id=com.naseebak.naseebakApp";
 const CHROME = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36";
@@ -30,5 +30,23 @@ describe("app download", () => {
   it("leaves a non-Play store link alone", () => {
     expect(playStoreHref("https://example.com/app", "banner", CHROME)).toBe("https://example.com/app");
     expect(playStoreHref("not a url", "banner", CHROME)).toBe("not a url");
+  });
+
+  it("knows the store from the phone", () => {
+    expect(appStoreKind(CHROME)).toBe("android");
+    expect(appStoreKind(IPHONE)).toBe("ios");
+    expect(appStoreKind("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Mobile/15E148")).toBe("ios");
+    expect(appStoreKind("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0")).toBeNull();
+    expect(appStoreKind(null)).toBeNull();
+  });
+
+  it("iPhone gets the App Store link; nothing while it is not set; desktop gets nothing", () => {
+    const stores = { android: PLAY, ios: "https://apps.apple.com/app/id6829436130" };
+    expect(appDownloadLink(stores, "banner", IPHONE)).toEqual({ store: "ios", href: "https://apps.apple.com/app/id6829436130" });
+    expect(appDownloadLink({ ...stores, ios: "" }, "banner", IPHONE)).toBeNull();
+    expect(appDownloadLink(stores, "banner", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Safari/605.1")).toBeNull();
+    const android = appDownloadLink(stores, "banner", CHROME);
+    expect(android?.store).toBe("android");
+    expect(new URL(android!.href).searchParams.get("referrer")).toBe("utm_source=naseebak_web&utm_medium=banner");
   });
 });

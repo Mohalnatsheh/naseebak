@@ -3,13 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
-import { APP_BANNER_COOKIE, APP_BANNER_HIDE_DAYS } from "@/lib/app-download";
+import { APP_BANNER_COOKIE, APP_BANNER_HIDE_DAYS, STORE_NAME, type AppStoreKind } from "@/lib/app-download";
 import { trackEvent } from "@/lib/analytics";
 
 /**
- * Slim «تطبيق نصيبك» bar at the top of every page for Android visitors (the server decides from the
+ * Slim «تطبيق نصيبك» bar at the top of every page for Android and iPhone visitors, each with their own store (the server decides from the
  * user agent and the hide cookie, so it never flashes in). Closing hides it for a week. Not on the
- * full-screen chat or the install page, which has its own Play button.
+ * full-screen chat or the install page, which has its own store button.
  *
  * The bar sits in the page flow and scrolls away, but the site header and the dashboard's mobile top
  * bar are `fixed top-0`. While the bar shows it publishes how far it reaches down the screen as
@@ -18,7 +18,7 @@ import { trackEvent } from "@/lib/analytics";
  */
 const OFFSET_VAR = "--app-banner-offset";
 
-export function AppDownloadBanner({ href }: { href: string }) {
+export function AppDownloadBanner({ href, store }: { href: string; store: AppStoreKind }) {
   const pathname = usePathname() || "/";
   const [hidden, setHidden] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
@@ -75,11 +75,11 @@ export function AppDownloadBanner({ href }: { href: string }) {
         <img src="/images/icon-192.png" alt="" width={40} height={40} className="h-10 w-10 shrink-0 rounded-xl shadow-sm" />
         <div className="min-w-0 flex-1 leading-tight">
           <p className="truncate text-sm font-bold text-foreground">تطبيق نصيبك</p>
-          <p className="truncate text-xs text-muted-foreground">مجاني على Google Play</p>
+          <p className="truncate text-xs text-muted-foreground">مجاني على {STORE_NAME[store]}</p>
         </div>
         <a
           href={href}
-          onClick={() => trackEvent("app_download_click", { place: "banner" })}
+          onClick={() => trackEvent("app_download_click", { place: "banner", store })}
           className="inline-flex h-9 shrink-0 items-center rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground"
         >
           تحميل

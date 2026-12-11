@@ -79,7 +79,7 @@ export function Navbar() {
   return (
     <header
       className={cn(
-        // Below the Android «تطبيق نصيبك» bar while it is on screen (AppDownloadBanner sets the variable)
+        // Below the «تطبيق نصيبك» bar (Android, iPhone) while it is on screen (AppDownloadBanner sets the variable)
         "fixed top-[var(--app-banner-offset,0px)] right-0 left-0 z-50 transition-[background-color,border-color,box-shadow] duration-500",
         scrolled
           ? "bg-background/60 backdrop-blur-xl border-b border-border/40 shadow-sm shadow-primary/5"

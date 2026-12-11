@@ -30,7 +30,7 @@ export type AnalyticsEvent =
   | "begin_checkout" // GA4 recommended
   | "payment_success"
   | "poll_vote" // { source: "page" | "instagram" } — a visitor answered «سؤال نصيبك» on /poll
-  | "app_download_click" // { place: "banner" | "install_page" } — an Android visitor tapped a Play Store button
+  | "app_download_click" // { place: "banner" | "install_page", store: "android" | "ios" } — a phone visitor tapped a store button
   | "app_banner_closed";
 
 export type MetaEvent = "PageView" | "CompleteRegistration";

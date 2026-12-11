@@ -15,7 +15,7 @@ import { CountrySuggestBanner } from "@/components/shared/country-suggest-banner
 import { publicCopy } from "@/lib/public-copy";
 import { VisitorCountryProvider } from "@/components/shared/visitor-country";
 import { AppDownloadBanner } from "@/components/shared/app-download-banner";
-import { APP_BANNER_COOKIE, isAndroidUserAgent, playStoreHref } from "@/lib/app-download";
+import { APP_BANNER_COOKIE, appDownloadLink, appStoreKind } from "@/lib/app-download";
 import { getMobileConfig } from "@/lib/mobile-config";
 import { LiveChat } from "@/components/shared/live-chat";
 import { jsonLd } from "@/lib/json-ld";
@@ -145,11 +145,11 @@ export default async function ArabicLayout({
     cookies(),
   ]);
   const supportEmail = (await getCountrySettings(country)).supportEmail ?? "info@naseebak.com";
-  // Android visitors get the Play Store bar until they close it (cookie, a week)
+  // Android and iPhone visitors get their store's bar until they close it (cookie, a week)
   const ua = requestHeaders.get("user-agent") ?? "";
-  const appBannerHref =
-    !showMaintenance && isAndroidUserAgent(ua) && !cookieStore.has(APP_BANNER_COOKIE)
-      ? playStoreHref((await getMobileConfig()).android.storeUrl, "banner", ua)
+  const appBanner =
+    !showMaintenance && appStoreKind(ua) && !cookieStore.has(APP_BANNER_COOKIE)
+      ? await getMobileConfig().then((c) => appDownloadLink({ android: c.android.storeUrl, ios: c.ios.storeUrl }, "banner", ua))
       : null;
 
   return (
@@ -181,7 +181,7 @@ export default async function ArabicLayout({
                   وضع الصيانة مفعّل — الزوار يرون صفحة الصيانة، وأنت ترى الموقع لأنك مسؤول
                 </div>
               )}
-              {appBannerHref && <AppDownloadBanner href={appBannerHref} />}
+              {appBanner && <AppDownloadBanner href={appBanner.href} store={appBanner.store} />}
               {children}
               <CountrySuggestBanner siteCountry={country} geoCountry={geoCountry} hasChoice={hasChoice} />
               <LiveChat />

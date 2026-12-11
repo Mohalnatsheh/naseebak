@@ -1,6 +1,6 @@
 /**
- * «Get the app» for Android visitors of the website (AppDownloadBanner, /dashboard/install).
- * Pure helpers so they can be tested; the store link itself comes from Admin → Settings → «Mobile app».
+ * «Get the app» for Android and iPhone/iPad visitors of the website (AppDownloadBanner, /dashboard/install).
+ * Pure helpers so they can be tested; the store links themselves come from Admin → Settings → «Mobile app».
  */
 
 /** Cookie set when the banner is closed: the server skips it until the cookie expires */
@@ -9,6 +9,38 @@ export const APP_BANNER_HIDE_DAYS = 7;
 
 export function isAndroidUserAgent(ua: string | null | undefined): boolean {
   return !!ua && /android/i.test(ua);
+}
+
+/** iPhone, iPad, iPod (an iPad asking for the desktop site says «Macintosh» and is not caught: it gets no bar) */
+export function isIosUserAgent(ua: string | null | undefined): boolean {
+  return !!ua && /iPhone|iPad|iPod/i.test(ua);
+}
+
+export type AppStoreKind = "android" | "ios";
+
+/** Which store this visitor's phone uses, or null (desktop, other) */
+export function appStoreKind(ua: string | null | undefined): AppStoreKind | null {
+  if (isAndroidUserAgent(ua)) return "android";
+  if (isIosUserAgent(ua)) return "ios";
+  return null;
+}
+
+/** The store's name as the bar and the install card show it */
+export const STORE_NAME: Record<AppStoreKind, string> = { android: "Google Play", ios: "App Store" };
+
+/**
+ * The link for this visitor's store: Play (tagged, see [playStoreHref]) on Android, the App Store link as set on
+ * iPhone/iPad. Null when not a phone, or when that store has no link (iOS before the admin set one).
+ */
+export function appDownloadLink(
+  stores: { android: string; ios: string },
+  place: string,
+  ua: string,
+): { store: AppStoreKind; href: string } | null {
+  const store = appStoreKind(ua);
+  if (store === "android" && stores.android) return { store, href: playStoreHref(stores.android, place, ua) };
+  if (store === "ios" && /^https:\/\//.test(stores.ios)) return { store, href: stores.ios };
+  return null;
 }
 
 /** Inside Instagram / Facebook / TikTok… on Android: a plain Play link would open Play's web page in that app */

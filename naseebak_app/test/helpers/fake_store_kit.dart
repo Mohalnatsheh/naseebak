@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
 import 'package:naseebak_app/features/store/apple_store.dart';
 
 /// StoreKit stand-in: the test pushes purchases and reads what the store was asked to do

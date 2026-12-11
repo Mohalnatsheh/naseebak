@@ -3,8 +3,8 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:in_app_purchase/in_app_purchase.dart';
-import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart' show SK2PurchaseDetails;
+import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
+import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart' show InAppPurchaseStoreKitPlatform, SK2PurchaseDetails;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/auth_controller.dart';
@@ -88,11 +88,21 @@ abstract class StoreKitClient {
   Future<void> restorePurchases();
 }
 
-/// The real StoreKit, through `in_app_purchase` (StoreKit 2 is the plugin's default since in_app_purchase_storekit
-/// 0.4: `serverVerificationData` is the transaction's signed JWS). `InAppPurchase.instance` is only touched on use,
-/// so Android never reaches it.
+/// The real StoreKit, through `in_app_purchase_storekit` alone (StoreKit 2 is its default since 0.4:
+/// `serverVerificationData` is the transaction's signed JWS). Not the `in_app_purchase` umbrella package: that one
+/// also pulls in `in_app_purchase_android`, i.e. Google Play Billing, whose ProxyBillingActivity crashed the Android
+/// app (NullPointerException in onCreate) although Android never buys through Google. The platform is registered on
+/// first use, so Android never reaches it.
 class InAppPurchaseClient implements StoreKitClient {
-  InAppPurchase get _iap => InAppPurchase.instance;
+  static bool _registered = false;
+
+  InAppPurchasePlatform get _iap {
+    if (!_registered) {
+      InAppPurchaseStoreKitPlatform.registerPlatform();
+      _registered = true;
+    }
+    return InAppPurchasePlatform.instance;
+  }
 
   @override
   Stream<List<PurchaseDetails>> get purchaseStream => _iap.purchaseStream;

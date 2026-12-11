@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:in_app_purchase/in_app_purchase.dart' show ProductDetails;
+import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart' show ProductDetails;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/analytics/analytics.dart';

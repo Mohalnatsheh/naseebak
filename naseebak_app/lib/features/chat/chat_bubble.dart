@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/localization/digits.dart';
+import '../../core/network/json.dart' show wellFormedUtf16;
 import '../../core/theme/app_theme.dart';
 import 'chat_format.dart';
 import 'chat_models.dart';
@@ -244,7 +245,9 @@ class ChatBubble extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final style = DefaultTextStyle.of(context).style.merge(AppText.body.copyWith(color: fg, height: 1.45));
     // Each message in its own direction (an English line, a number) within the Arabic chat; the time follows it
-    final dir = messageDirection(message.body);
+    // Never half an emoji, whatever path the text came by (Crashlytics: «string is not well-formed UTF-16» here)
+    final bodyText = wellFormedUtf16(message.body);
+    final dir = messageDirection(bodyText);
     final time = TextPainter(
       text: TextSpan(text: formatTime(message.createdAt), style: DefaultTextStyle.of(context).style.merge(_timeStyle(fg))),
       textDirection: TextDirection.ltr,
@@ -254,7 +257,7 @@ class ChatBubble extends StatelessWidget {
     time.dispose();
     return LayoutBuilder(builder: (context, c) {
       final body = TextPainter(
-        text: TextSpan(text: message.body, style: style),
+        text: TextSpan(text: bodyText, style: style),
         textDirection: dir,
         textScaler: scaler,
       )..layout(maxWidth: c.maxWidth);
@@ -265,7 +268,7 @@ class ChatBubble extends StatelessWidget {
           .clamp(0.0, c.maxWidth)
           .toDouble();
       body.dispose();
-      final text = Text(message.body, textDirection: dir, style: style);
+      final text = Text(bodyText, textDirection: dir, style: style);
       return Directionality(
         textDirection: dir,
         child: SizedBox(

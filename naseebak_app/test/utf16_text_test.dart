@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:naseebak_app/core/network/json.dart';
+import 'package:naseebak_app/features/chat/chat_bubble.dart';
+import 'package:naseebak_app/features/chat/chat_models.dart';
 import 'package:naseebak_app/shared/person.dart';
 
 void main() {
@@ -34,6 +36,17 @@ void main() {
 
   testWidgets('the cleaned text renders (the raw one is what crashed)', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Text(asString(lonelyHigh)!))));
+    expect(tester.takeException(), isNull);
+    expect(find.text('مرحبا �'), findsOneWidget);
+  });
+
+  // Text that never went through the API (typed here: a keyboard can leave half an emoji in the box, Samsung)
+  testWidgets('a chat bubble with half an emoji in its body renders', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ChatBubble(message: ChatMessage(id: 'local-1', body: lonelyHigh, createdAt: DateTime(2026, 12, 12), mine: true)),
+      ),
+    ));
     expect(tester.takeException(), isNull);
     expect(find.text('مرحبا �'), findsOneWidget);
   });

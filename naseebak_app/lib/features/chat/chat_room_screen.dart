@@ -1235,7 +1235,8 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> with WidgetsBin
   }
 
   Future<void> _send([ChatMessage? retry]) async {
-    final text = retry?.body ?? _input.text.trim();
+    // A keyboard can leave half an emoji in the box (Samsung): never sent or shown that way
+    final text = retry?.body ?? wellFormedUtf16(_input.text.trim());
     if (text.isEmpty) return;
     // The server counts UTF-16 units (an emoji is 2), the box counts letters: over its limit, kept in the box to
     // shorten, with the server's own words (audit M2)

@@ -19,6 +19,7 @@ const db = vi.hoisted(() => ({
   accountDeletionRequest: { findUnique: vi.fn() },
   profileUpdateRequest: { findUnique: vi.fn() },
   profile: { findUnique: vi.fn() },
+  notification: { findFirst: vi.fn() },
 }));
 const religionEnabled = vi.hoisted(() => ({ value: true }));
 const notifyMock = vi.hoisted(() => ({ notify: vi.fn(), notifyMany: vi.fn() }));
@@ -36,6 +37,7 @@ import { POST as refund } from "@/app/api/admin/payments/[id]/refund/route";
 import { PATCH as patchVisit } from "@/app/api/admin/visits/route";
 import { GET as getTickets, PATCH as patchTicket } from "@/app/api/admin/support/route";
 import { POST as sendNotification } from "@/app/api/admin/notifications/route";
+import { resetBroadcastState } from "@/lib/admin/broadcast";
 import { DELETE as cancelDeletion } from "@/app/api/admin/deletions/[id]/route";
 import { PATCH as reviewProfileRequest } from "@/app/api/admin/profile-requests/route";
 
@@ -151,10 +153,17 @@ describe("support", () => {
 });
 
 describe("notifications broadcast", () => {
+  beforeEach(() => {
+    resetBroadcastState();
+    db.notification.findFirst.mockResolvedValue(null);
+  });
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
   it("only targets active users and routes through notifyMany", async () => {
     db.user.findMany.mockResolvedValue([{ id: "a" }, { id: "b" }]);
     const res = await sendNotification(jsonReq({ title: "t", body: "b", url: "https://evil.example" }));
-    expect(res?.status).toBe(200);
+    expect(res?.status).toBe(202);
+    await flush();
     expect(db.user.findMany.mock.calls[0][0].where).toEqual({
       role: "USER", isDeactivated: false, status: { not: "SUSPENDED" }, country: "JO",
     });
@@ -164,7 +173,44 @@ describe("notifications broadcast", () => {
   it("marks admin sends so «Recent» can tell them from automatic notices (ADM-27)", async () => {
     db.user.findMany.mockResolvedValue([{ id: "a" }]);
     await sendNotification(jsonReq({ title: "t", body: "b" }));
+    await flush();
     expect(notifyMock.notifyMany).toHaveBeenCalledWith(["a"], expect.objectContaining({ metadata: { adminSend: true } }));
+  });
+
+  it("answers at once and keeps sending in the background (a slow send never ends in a 504)", async () => {
+    db.user.findMany.mockResolvedValue(Array.from({ length: 60 }, (_, i) => ({ id: `u${i}` })));
+    let release!: () => void;
+    notifyMock.notifyMany.mockImplementationOnce(() => new Promise<void>((r) => (release = r)));
+    const res = await sendNotification(jsonReq({ title: "t", body: "b" }));
+    expect(res?.status).toBe(202);
+    expect((await res!.json()).total).toBe(60);
+    // first batch still running: a second broadcast is refused instead of overlapping
+    const again = await sendNotification(jsonReq({ title: "other", body: "text" }));
+    expect(again?.status).toBe(409);
+    release();
+    await flush();
+    await flush();
+    expect(notifyMock.notifyMany).toHaveBeenCalledTimes(3); // 25 + 25 + 10
+  });
+
+  it("a failed batch never stops the rest", async () => {
+    db.user.findMany.mockResolvedValue(Array.from({ length: 30 }, (_, i) => ({ id: `u${i}` })));
+    notifyMock.notifyMany.mockRejectedValueOnce(new Error("push down"));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await sendNotification(jsonReq({ title: "t", body: "b" }));
+    await flush();
+    await flush();
+    expect(notifyMock.notifyMany).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+  });
+
+  it("refuses the same title and text sent to the country a moment ago (a retry after an error)", async () => {
+    db.notification.findFirst.mockResolvedValue({ createdAt: new Date() });
+    const res = await sendNotification(jsonReq({ title: "t", body: "b" }));
+    expect(res?.status).toBe(409);
+    expect(db.notification.findFirst.mock.calls[0][0].where).toMatchObject({ type: "SYSTEM", title: "t", body: "b", user: { country: "JO" } });
+    expect(db.user.findMany).not.toHaveBeenCalled();
+    expect(notifyMock.notifyMany).not.toHaveBeenCalled();
   });
 });
 

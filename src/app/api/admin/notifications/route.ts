@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { notify, notifyMany, type PushChannel } from "@/lib/notify";
+import { notify, type PushChannel } from "@/lib/notify";
+import { broadcastInFlight, DUPLICATE_SEND_MINUTES, startBroadcast } from "@/lib/admin/broadcast";
 import { getAdminCountry } from "@/lib/admin/country-filter";
 import { broadcastAudienceWhere, recentNotificationSends } from "@/lib/admin/reach-audience";
 import { countryConfig } from "@/lib/countries";
@@ -25,8 +26,6 @@ function safeUrl(url: unknown): string {
   const u = url.trim();
   return u.startsWith("/") && !u.startsWith("//") ? u : "/dashboard";
 }
-
-const BROADCAST_BATCH = 25;
 
 export async function POST(request: Request) {
   try {
@@ -74,6 +73,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "Notification sent to user" });
     }
 
+    const running = broadcastInFlight();
+    if (running) {
+      const mins = Math.max(1, Math.round((Date.now() - running.startedAt) / 60_000));
+      return NextResponse.json(
+        {
+          error: `Another notification («${running.title}», ${running.total} members) is still being sent (started ${mins} min ago). Wait for it to finish.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    // Same title + text already sent to this country a moment ago (e.g. a retry after an error): never twice
+    const earlier = await db.notification.findFirst({
+      where: {
+        type: "SYSTEM",
+        title,
+        body: notifBody,
+        createdAt: { gte: new Date(Date.now() - DUPLICATE_SEND_MINUTES * 60_000) },
+        ...(country === "ALL" ? {} : { user: { country } }),
+      },
+      select: { createdAt: true },
+    });
+    if (earlier) {
+      const at = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Amman", hour: "2-digit", minute: "2-digit" }).format(earlier.createdAt);
+      return NextResponse.json(
+        {
+          error: `This notification was already sent at ${at} (Amman time): see «Recent sends». To send it again, wait ${DUPLICATE_SEND_MINUTES} minutes or change the text.`,
+        },
+        { status: 409 }
+      );
+    }
+
     // Broadcast: see broadcastAudienceWhere (same rule as the confirmation's count)
     const users = await db.user.findMany({ where: broadcastAudienceWhere(country, channel, new Date()), select: { id: true } });
 
@@ -82,14 +113,19 @@ export async function POST(request: Request) {
     }
 
     const userIds = users.map((u) => u.id);
-    // Batches keep the DB pool and push provider from being flooded
-    for (let i = 0; i < userIds.length; i += BROADCAST_BATCH) {
-      await notifyMany(userIds.slice(i, i + BROADCAST_BATCH), input);
-    }
-
     const where = country === "ALL" ? "" : ` in ${countryConfig(country).nameEn}`;
     const via = channel === "web" ? " (website push only)" : channel === "app" ? " (app push only)" : "";
-    return NextResponse.json({ message: `Notification sent to ${users.length} users${where}${via}` });
+    // Not awaited: the answer goes back at once and the sending carries on in this process
+    void startBroadcast(userIds, input, `${userIds.length} users${where}${via}`);
+
+    const minutes = Math.max(1, Math.ceil(userIds.length / 3000));
+    return NextResponse.json(
+      {
+        message: `Sending to ${userIds.length} users${where}${via}. It runs in the background (about ${minutes} min) and shows under «Recent sends» as it goes. Don't send it again.`,
+        total: userIds.length,
+      },
+      { status: 202 }
+    );
   } catch (error) {
     console.error("Admin send notification error:", error);
     return NextResponse.json({ error: "Server error" }, { status: 500 });

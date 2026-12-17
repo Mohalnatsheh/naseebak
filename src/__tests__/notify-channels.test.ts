@@ -22,11 +22,15 @@ vi.mock("@/lib/admin/country-filter", () => ({
 
 import { notify } from "@/lib/notify";
 import { POST } from "@/app/api/admin/notifications/route";
+import { resetBroadcastState } from "@/lib/admin/broadcast";
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
 
 const post = (body: unknown) => POST(new Request("http://x", { method: "POST", body: JSON.stringify(body) }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetBroadcastState();
   db.notification.create.mockResolvedValue({});
   db.notificationPreference.findUnique.mockResolvedValue(null);
   db.user.findMany.mockResolvedValue([{ id: "u1" }, { id: "u2" }]);
@@ -54,7 +58,8 @@ describe("push channel", () => {
 describe("admin send", () => {
   it("an app-only broadcast reaches only members with the app and a valid sign-in", async () => {
     const res = await post({ title: "t", body: "b", channel: "app" });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(202); // sent in the background
+    await flush();
     expect(db.user.findMany.mock.calls[0][0].where.pushDevices).toEqual({
       some: { mobileSession: { revokedAt: null, expiresAt: { gt: expect.any(Date) } } },
     });
@@ -65,6 +70,7 @@ describe("admin send", () => {
 
   it("a website broadcast keeps every active member; a bad channel is refused", async () => {
     await post({ title: "t", body: "b", channel: "web" });
+    await flush();
     expect(db.user.findMany.mock.calls[0][0].where.pushDevices).toBeUndefined();
     expect(app).not.toHaveBeenCalled();
     expect((await post({ title: "t", body: "b", channel: "sms" })).status).toBe(400);

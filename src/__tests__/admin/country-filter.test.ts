@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 /** Admin panel per country: every list / stat route reads the admin_country cookie (JO default, SA, ALL). */
 const db = vi.hoisted(() => ({
   user: { count: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
+  notification: { findFirst: vi.fn(async () => null) },
   identityDoc: { count: vi.fn() },
   mutualMatch: { count: vi.fn(), findMany: vi.fn() },
   suggestion: { count: vi.fn(), findMany: vi.fn() },

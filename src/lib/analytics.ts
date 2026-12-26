@@ -17,6 +17,7 @@ declare global {
 }
 
 export type AnalyticsEvent =
+  | "story_submit"
   | "landing_start" // { place: "hero" | "final" | "sticky" } — the landing quick start sent someone to /register
   | "otp_requested" // { context: "login" | "register" }
   | "sign_up" // GA4 recommended: { method: "phone" }

@@ -12,6 +12,12 @@ Rules for working on Naseebak (نصيبك). This file holds what you need in eve
   - **Review:** 1.5 was rejected 2026-11-19 under Guideline 3.1.1 (credits not buyable with In-App Purchase). Build 1.6.0 (11) uploaded 2026-12-04 (`~/Documents/EvoKey-Projects/naseebak-release-1.6.0`, `release-notes.md` there). The rejected submission was cancelled; a draft submission holds version 1.6 + the 6 products + the group, ready for the owner to submit with the new review note (In-App Purchase section at the top). Submitted; auto-rejected 2026-12-08 under 3.1.2 (no EULA link in the description); EULA + `/terms` + `/privacy` links added to the Arabic and English descriptions (keep them in every localization) and **resubmitted 2026-12-09 01:19, approved and released 2026-12-11**. Next submission: **1.7.1 (14)** (on TestFlight 2026-12-12; 1.7.0 (13) is superseded), with «Manually release» so it goes public together with `APPLE_IAP_PHONES=*`.
   - **Now that 1.6 is live:** the iPhone store link and minimum/latest version are set (2026-12-12: `mobile_ios_store_url` = `https://apps.apple.com/app/id6829436130`, `mobile_ios_min_version` = `mobile_ios_latest_version` = 1.6.0; old values in `/root/backups/mobile-ios-settings-20261212.tsv`), so the 1.6.0 minimum below is met. Still to do: set `APPLE_APP_ID=6829436130` on the server; test a real purchase, restore, a renewal and a refund notification. Before `APPLE_IAP_PHONES=*`: set the iPhone minimum version to 1.6.0 (older iPhone builds would lose buying, the server refuses Stripe for gated iOS requests).
 
+## Success stories (2026-12-26)
+
+- `/story` is a public form for the social media link (one URL for all countries; the phone field carries the country). Entries: Admin → Success Stories, with CSV. Rules and choices: `src/lib/success-story.ts`.
+- The draw counts each phone once (its first story). A repeat number is saved and answered like any other, so the form never reveals who uses Naseebak.
+- `public/images/pages/story-share.jpg` is the link preview.
+
 ## Working rules
 
 - The repo is `~/Documents/EvoKey-Projects/naseebak` (website + `naseebak_app/`).

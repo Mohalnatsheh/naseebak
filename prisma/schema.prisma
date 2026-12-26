@@ -816,6 +816,27 @@ model ContactMessage {
   @@map("contact_messages")
 }
 
+/// Success stories from the public /story page (shared on social media). Each phone number counts once in the prize draw,
+/// whatever the number of stories sent.
+model SuccessStory {
+  id        String   @id @default(cuid())
+  name      String
+  /// International form (962… / 966… / 961…), never published
+  phone     String
+  /// The phone's country (JO / SA / LB; the admin filters by it)
+  country   String
+  /// STORY_STAGES in src/lib/success-story.ts
+  stage     String
+  story     String   @db.Text
+  /// What the sender allows: STORY_PUBLISH in src/lib/success-story.ts
+  publish   String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([phone])
+  @@map("success_stories")
+}
+
 model SystemSetting {
   key       String   @id
   value     String

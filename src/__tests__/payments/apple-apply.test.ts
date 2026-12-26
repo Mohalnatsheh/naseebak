@@ -89,6 +89,8 @@ const monthly = (over: Partial<AppleTx> = {}) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The code reads the real clock: held at T0, or the dates below run out as time passes
+  vi.useFakeTimers({ now: T0, toFake: ["Date"] });
   grantFail.once = false;
   // Refusals are logged on purpose
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -112,6 +114,7 @@ beforeEach(() => {
   vi.stubEnv("EXTRA_TEST_PHONES", "");
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });

@@ -5,7 +5,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOutAndUnlinkPush } from "@/lib/push-client";
-import { BarChart3, LayoutDashboard, Users, ShieldCheck, Sparkles, CalendarHeart, FileText, Menu, LogOut, Flag, ClipboardEdit, CreditCard, Bell, BellRing, Ban, Trash2, Settings, LifeBuoy, HeartHandshake, Archive, ChevronDown, Heart, MessagesSquare, Inbox, MessageCircleQuestion, Globe2, Megaphone, Gift } from "lucide-react";
+import { BarChart3, LayoutDashboard, Users, ShieldCheck, Sparkles, CalendarHeart, FileText, Menu, LogOut, Flag, ClipboardEdit, CreditCard, Bell, BellRing, Ban, Trash2, Settings, LifeBuoy, HeartHandshake, Archive, ChevronDown, Heart, MessagesSquare, Inbox, MessageCircleQuestion, Globe2, Megaphone, Gift, Images } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -43,6 +43,7 @@ const sidebarGroups: { title: string | null; links: SidebarLink[] }[] = [
     title: "Members & money",
     links: [
       { href: "/admin/users", label: "Users", icon: Users },
+      { href: "/admin/gallery", label: "User Gallery", icon: Images },
       { href: "/admin/payments", label: "Payments", icon: CreditCard },
       { href: "/admin/deletions", label: "Deletions", icon: Trash2 },
       { href: "/admin/blocks", label: "Blocks", icon: Ban },

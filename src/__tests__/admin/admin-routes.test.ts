@@ -193,6 +193,31 @@ describe("notifications broadcast", () => {
     expect(notifyMock.notifyMany).toHaveBeenCalledTimes(3); // 25 + 25 + 10
   });
 
+  it("two sends at the same moment (a double click) go out once", async () => {
+    db.user.findMany.mockResolvedValue([{ id: "a" }]);
+    const both = await Promise.all([
+      sendNotification(jsonReq({ title: "t", body: "b" })),
+      sendNotification(jsonReq({ title: "t", body: "b" })),
+    ]);
+    expect(both.map((r) => r?.status).sort()).toEqual([202, 409]);
+    await flush();
+    expect(notifyMock.notifyMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("a send that never started frees the slot: duplicate, no members, an error", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    db.notification.findFirst.mockResolvedValueOnce({ createdAt: new Date() });
+    expect((await sendNotification(jsonReq({ title: "t", body: "b" })))?.status).toBe(409);
+    db.user.findMany.mockResolvedValueOnce([]);
+    expect((await sendNotification(jsonReq({ title: "t", body: "b" })))?.status).toBe(200);
+    db.user.findMany.mockRejectedValueOnce(new Error("db down"));
+    expect((await sendNotification(jsonReq({ title: "t", body: "b" })))?.status).toBe(500);
+    db.user.findMany.mockResolvedValueOnce([{ id: "a" }]);
+    expect((await sendNotification(jsonReq({ title: "t", body: "b" })))?.status).toBe(202);
+    await flush();
+    spy.mockRestore();
+  });
+
   it("a failed batch never stops the rest", async () => {
     db.user.findMany.mockResolvedValue(Array.from({ length: 30 }, (_, i) => ({ id: `u${i}` })));
     notifyMock.notifyMany.mockRejectedValueOnce(new Error("push down"));

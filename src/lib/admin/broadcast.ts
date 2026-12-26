@@ -9,7 +9,8 @@ export const DUPLICATE_SEND_MINUTES = 30;
 
 interface InFlight {
   title: string;
-  total: number;
+  /** null while the send is still being prepared (duplicate check, member list) */
+  total: number | null;
   startedAt: number;
 }
 
@@ -20,12 +21,30 @@ export function broadcastInFlight(): InFlight | null {
   return inFlight;
 }
 
+/**
+ * Takes the slot before the first await of a send, so two requests at the same moment (a double click) can't both pass
+ * the checks. False when another send holds it. Whoever claims must call startBroadcast or releaseBroadcast.
+ */
+export function claimBroadcast(title: string): boolean {
+  if (inFlight) return false;
+  inFlight = { title, total: null, startedAt: Date.now() };
+  return true;
+}
+
+/** Gives a claimed slot back when nothing was sent (refused as a duplicate, no members, an error) */
+export function releaseBroadcast() {
+  inFlight = null;
+}
+
 /** Test hook */
 export function resetBroadcastState() {
   inFlight = null;
 }
 
-/** Claims the slot and sends in batches; resolves when every batch was tried (a failed batch never stops the rest) */
+/**
+ * Sends in batches and frees the slot (taken by claimBroadcast) at the end. Resolves when every batch was tried: a
+ * failed batch never stops the rest.
+ */
 export function startBroadcast(userIds: string[], input: Parameters<typeof notifyMany>[1], label: string): Promise<void> {
   inFlight = { title: input.title, total: userIds.length, startedAt: Date.now() };
   return run(userIds, input, label);
